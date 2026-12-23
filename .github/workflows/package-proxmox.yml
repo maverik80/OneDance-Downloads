@@ -6,6 +6,11 @@ on:
     paths:
       - "proxmox-package/**"
       - ".github/workflows/package-proxmox.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "proxmox-package/**"
+      - ".github/workflows/package-proxmox.yml"
   workflow_dispatch:
 
 permissions:
