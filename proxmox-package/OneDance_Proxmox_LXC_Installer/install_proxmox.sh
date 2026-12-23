@@ -370,6 +370,10 @@ fi
 
 HEALTH="$(pct exec "$APP_CTID" -- curl -fsS http://127.0.0.1:8765/health 2>/dev/null || true)"
 [[ "$HEALTH" == *'"version":"0.5.2"'* ]] || { echo "Health check One Dance non superato: $HEALTH"; exit 1; }
+if [[ -n "$ADMIN_KEY" ]]; then
+  printf 'ONEDANCE_ADMIN_KEY=%s\n' "$ADMIN_KEY" > /root/onedance-credentials.txt
+  chmod 0600 /root/onedance-credentials.txt
+fi
 
 # Il certificato si richiede solo dopo una prova HTTPS raggiungibile; l'API NPM esegue la challenge HTTP.
 if ((DNS_OK==1)); then
