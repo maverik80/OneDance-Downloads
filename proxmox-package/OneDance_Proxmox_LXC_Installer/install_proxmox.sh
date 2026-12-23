@@ -14,7 +14,7 @@ fail(){ echo; echo "ERRORE durante: $CURRENT_STEP" >&2; echo "Dettagli nel log: 
 trap 'rc=$?; if (( rc != 0 )); then echo "[ERRORE] riga ${BASH_LINENO[0]:-?}, comando: ${BASH_COMMAND:-sconosciuto}, codice: $rc"; echo "I container creati NON vengono eliminati automaticamente."; echo "Puoi riprendere la procedura rieseguendo lo stesso installer dopo aver risolto il problema."; fi' EXIT
 need(){ command -v "$1" >/dev/null 2>&1 || { echo "Comando mancante: $1"; fail; }; }
 [[ $EUID -eq 0 ]] || { echo "Eseguire dalla shell del nodo Proxmox come root."; exit 1; }
-for c in pct pveam pvesm awk grep openssl curl python3 ss apt-get; do need "$c"; done
+for c in pct pveam pvesm awk grep openssl curl python3 apt-get; do need "$c"; done
 if ! command -v jq >/dev/null 2>&1; then
   echo "Installo il piccolo componente necessario per le API NPM (jq)..."
   apt-get update
@@ -211,7 +211,6 @@ if [[ -z "$NPM_EXISTING" ]]; then
     [[ -n "$NPM_CTID" ]] || { echo "Nessun CTID libero per NPM."; exit 1; }
   fi
   CURRENT_STEP="creazione LXC Nginx Proxy Manager"
-  if ss -ltn | awk '{print $4}' | grep -Eq '(^|:)(80|443)$'; then echo "Le porte 80/443 risultano già occupate sul nodo PVE. Non creo un NPM che entrerebbe in conflitto."; exit 1; fi
   create_ct "$NPM_CTID" "$NPM_HOSTNAME" "$NPM_CPU" "$NPM_RAM" "$NPM_DISK" "nesting=1,keyctl=1"
   CURRENT_STEP="installazione Docker e Nginx Proxy Manager"
   pct exec "$NPM_CTID" -- bash -lc 'set -Eeuo pipefail; export DEBIAN_FRONTEND=noninteractive; apt-get update; apt-get install -y ca-certificates curl docker.io docker-compose; systemctl enable --now docker; mkdir -p /opt/nginx-proxy-manager/data /opt/nginx-proxy-manager/letsencrypt; cat > /opt/nginx-proxy-manager/docker-compose.yml <<"YAML"
