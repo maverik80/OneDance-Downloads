@@ -37,7 +37,8 @@ La porta 81 è per il pannello amministrativo: non inoltrarla su Internet. Riser
 
 ### Informazioni
 
-- Installer Proxmox: **0.6.0**\n- Server One Dance: **0.5.2**
+- Installer Proxmox: **0.6.0**
+- Server One Dance: **0.5.2**
 - Porta interna: **8765**
 - Rete LXC: DHCP
 - Log: `/var/log/onedance-lxc-installer.log`
