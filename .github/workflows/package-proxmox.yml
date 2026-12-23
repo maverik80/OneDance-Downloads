@@ -72,20 +72,24 @@ jobs:
           set -euo pipefail
           mkdir -p downloads
           cd proxmox-package
-          zip -qr ../downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip OneDance_Proxmox_LXC_Installer
+          zip -qr ../downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip OneDance_Proxmox_LXC_Installer
           cd ..
-          unzip -t downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip
-          sha256sum downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip > downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip.sha256
+          unzip -t downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip
+          sha256sum downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip > downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
 
       - name: Publish package to public repository
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Build completata sul branch $GITHUB_REF: nessuna pubblicazione su main."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip.sha256
+          git add downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
           if git diff --cached --quiet; then
             echo "Package già aggiornato."
           else
-            git commit -m "Publish One Dance Proxmox 0.5.2 binary installer"
+            git commit -m "Publish One Dance Proxmox 0.6.0 binary installer"
             git push origin HEAD:main
           fi
