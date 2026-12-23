@@ -2,7 +2,7 @@ name: Build private-source Proxmox binary package
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/proxmox-auto-npm-installer]
     paths:
       - "proxmox-package/**"
       - ".github/workflows/package-proxmox.yml"
@@ -77,6 +77,17 @@ jobs:
           cd ..
           unzip -t downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip
           sha256sum downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip > downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
+
+      - name: Upload test package artifact (branch builds)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneDance-Proxmox-0.6.0-test
+          path: |
+            downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip
+            downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Publish package to public repository
         run: |
