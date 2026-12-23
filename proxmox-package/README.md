@@ -17,7 +17,7 @@ L'installer verifica il pacchetto con SHA-256 prima di avviarlo. Il codice sorge
 - Riconosce un server One Dance già installato e lo riutilizza senza reinstallare o rigenerare chiavi e database.
 - Configura il Proxy Host tramite API ufficiale Nginx Proxy Manager, con upstream HTTP sulla porta 8765 e WebSocket abilitato.
 - Controlla periodicamente l'IP DHCP di One Dance e aggiorna l'upstream NPM quando cambia.
-- Richiede il certificato Let's Encrypt solo quando il DNS IPv4 coincide con l'IP pubblico rilevato e verifica il risultato HTTPS senza ignorare gli errori del certificato.
+- Richiede il certificato Let's Encrypt solo quando il DNS IPv4/IPv6 coincide con l'IP pubblico rilevato e verifica il risultato HTTPS senza ignorare gli errori del certificato.
 - Non elimina automaticamente i container se un passaggio fallisce; registra il comando e la riga dell'errore nel log.
 
 ### Unico passaggio iniziale di Nginx Proxy Manager
@@ -33,11 +33,11 @@ Il dominio deve avere un record DNS A aggiornato all'IP pubblico della connessio
 - **80 → IP del container Nginx Proxy Manager, porta 80**
 - **443 → IP del container Nginx Proxy Manager, porta 443**
 
-La porta 81 è per il pannello amministrativo: non inoltrarla su Internet. Se il router è sotto CGNAT, oppure il provider blocca le porte, il certificato e l'HTTPS pubblico non possono essere completati da questo installer. In quel caso lo script lo segnala e non dichiara l'installazione pubblica verificata.
+La porta 81 è per il pannello amministrativo: non inoltrarla su Internet. Riserva sul router l'indirizzo DHCP del container Nginx Proxy Manager, così le regole 80/443 continuano a puntare allo stesso IP. Se il router è sotto CGNAT, oppure il provider blocca le porte, il certificato e l'HTTPS pubblico non possono essere completati da questo installer. In quel caso lo script lo segnala e non dichiara l'installazione pubblica verificata.
 
 ### Informazioni
 
-- Server One Dance: **0.5.2**
+- Installer Proxmox: **0.6.0**\n- Server One Dance: **0.5.2**
 - Porta interna: **8765**
 - Rete LXC: DHCP
 - Log: `/var/log/onedance-lxc-installer.log`
