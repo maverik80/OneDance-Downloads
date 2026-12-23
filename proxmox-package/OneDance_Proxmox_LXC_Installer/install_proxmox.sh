@@ -312,3 +312,81 @@ APP=$(cat "$D/app-ctid"); NPM=$(cat "$D/npm-ctid"); EMAIL=$(cat "$D/npm-email");
 IP=$(pct exec "$APP" -- hostname -I 2>/dev/null | awk '{print $1}' || true); [[ -n "$IP" ]] || exit 0
 NIP=$(pct exec "$NPM" -- hostname -I 2>/dev/null | awk '{print $1}' || true); [[ -n "$NIP" ]] || exit 0
 API="http://$NIP:81/api"
+TOKEN=$(curl -fsS --connect-timeout 5 -H 'Content-Type: application/json' -d "$(jq -n --arg e "$EMAIL" --arg p "$PASS" '{identity:$e,secret:$p}')" "$API/tokens" | jq -r '.token // empty') || exit 0
+CURRENT=$(curl -fsS --connect-timeout 5 -H "Authorization: Bearer $TOKEN" "$API/nginx/proxy-hosts/$ID" | jq -r '.forward_host // empty') || exit 0
+[[ "$CURRENT" == "$IP" ]] && exit 0
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$(jq -n --arg ip "$IP" '{forward_host:$ip}')" "$API/nginx/proxy-hosts/$ID" >/dev/null
+logger -t onedance-proxy-sync "Aggiornato upstream One Dance: $CURRENT -> $IP"
+SYNC
+chmod 0750 /usr/local/sbin/onedance-proxy-sync
+cat > /etc/systemd/system/onedance-proxy-sync.service <<'UNIT'
+[Unit]
+Description=Aggiorna NPM quando cambia IP DHCP di One Dance
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/onedance-proxy-sync
+UNIT
+cat > /etc/systemd/system/onedance-proxy-sync.timer <<'UNIT'
+[Unit]
+Description=Controllo periodico IP One Dance
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload; systemctl enable --now onedance-proxy-sync.timer
+
+CURRENT_STEP="controllo DNS e HTTPS"
+DNS_IP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1 {print $1}' || true)"
+WAN_IP="$(curl -4fsS --connect-timeout 8 https://api.ipify.org || true)"
+echo "DNS IPv4: ${DNS_IP:-non risolto}; IP pubblico rilevato: ${WAN_IP:-non rilevato}"
+if [[ -z "$DNS_IP" || -z "$WAN_IP" || "$DNS_IP" != "$WAN_IP" ]]; then
+  echo "ATTENZIONE: il DNS non risulta allineato all'IP pubblico. Let's Encrypt e HTTPS non verranno dichiarati completati."
+  echo "Verifica il record A del dominio e le porte TCP 80 e 443 sul router (inoltro verso $NPM_IP)."
+else
+  echo "DNS allineato. Verifico se le porte pubbliche e HTTPS sono già raggiungibili..."
+fi
+
+HEALTH="$(pct exec "$APP_CTID" -- curl -fsS http://127.0.0.1:8765/health 2>/dev/null || true)"
+[[ "$HEALTH" == *'"version":"0.5.2"'* ]] || { echo "Health check One Dance non superato: $HEALTH"; exit 1; }
+
+# Il certificato si richiede solo dopo una prova HTTPS raggiungibile; l'API NPM esegue la challenge HTTP.
+if [[ -n "$DNS_IP" && -n "$WAN_IP" && "$DNS_IP" == "$WAN_IP" ]]; then
+  CERTS="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$NPM_API/nginx/certificates")"
+  CERT_ID="$(jq -r --arg d "$DOMAIN" '[.[] | select((.domain_names // []) | index($d))][0].id // empty' <<<"$CERTS")"
+  if [[ -z "$CERT_ID" ]]; then
+    CERT_BODY="$(jq -n --arg d "$DOMAIN" '{provider:"letsencrypt",nice_name:("One Dance - "+$d),domain_names:[$d],meta:{dns_challenge:false,propagation_seconds:0,key_type:"rsa"}}')"
+    CERT_ID="$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$CERT_BODY" "$NPM_API/nginx/certificates" | jq -r '.id // empty' || true)"
+  fi
+  if [[ -n "$CERT_ID" ]]; then
+    HOST_NOW="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$NPM_API/nginx/proxy-hosts/$HOST_ID")"
+    BODY="$(jq -c --argjson cert "$CERT_ID" '. + {certificate_id:$cert,ssl_forced:true,http2_support:true,allow_websocket_upgrade:true}' <<<"$HOST_NOW")"
+    curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$BODY" "$NPM_API/nginx/proxy-hosts/$HOST_ID" >/dev/null || true
+  fi
+fi
+
+sleep 5
+PUBLIC_HEALTH="$(curl -kfsS --connect-timeout 8 "https://$DOMAIN/health" 2>/dev/null || true)"
+if [[ "$PUBLIC_HEALTH" == *'"version":"0.5.2"'* ]]; then
+  echo "HTTPS VERIFICATO: https://$DOMAIN/health risponde correttamente."
+else
+  echo "HTTPS NON ANCORA VERIFICATO. Non considero completata la pubblicazione pubblica."
+  echo "Controlla router: TCP 80 -> $NPM_IP:80 e TCP 443 -> $NPM_IP:443; DNS A -> IP pubblico; poi riesegui l'installer."
+fi
+
+say "INSTALLAZIONE SERVER COMPLETATA"
+echo "One Dance: CT $APP_CTID - IP attuale $APP_IP - porta 8765"
+echo "Nginx Proxy Manager: CT $NPM_CTID - IP $NPM_IP - pannello http://$NPM_IP:81"
+echo "Dominio configurato: $DOMAIN"
+echo "Health locale: $HEALTH"
+echo "Admin Key One Dance (conservare in luogo sicuro): $ADMIN_KEY"
+echo "Sincronizzazione IP DHCP: attiva ogni 2 minuti"
+echo "Credenziali API NPM conservate con permessi root 0600 in $STATE_DIR"
+echo "Log: $LOG_FILE"
+if [[ "$PUBLIC_HEALTH" != *'"version":"0.5.2"'* ]]; then
+  echo "STATO: server installato, ma DNS/router/HTTPS richiedono completamento."
+  exit 2
+fi
+echo "STATO: installazione e verifica HTTPS completate."
