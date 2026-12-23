@@ -298,12 +298,18 @@ if (( COUNT == 1 )); then
   HOST_ID="$(jq -r '.[0].id' <<<"$MATCH")"
   EXISTING_PORT="$(jq -r '.[0].forward_port // 0' <<<"$MATCH")"
   EXISTING_IP="$(jq -r '.[0].forward_host // empty' <<<"$MATCH")"
-  if [[ "$EXISTING_PORT" != "8765" && "$EXISTING_IP" != "$APP_IP" ]]; then
+  if [[ "$EXISTING_PORT" != "8765" ]]; then
     echo "Il dominio $DOMAIN è già usato da un altro servizio (upstream $EXISTING_IP:$EXISTING_PORT). Non lo modifico."
     exit 1
   fi
-  echo "Il dominio è già assegnato al Proxy Host One Dance ID $HOST_ID: aggiorno solo l'upstream."
-  HOST_BODY="$(jq -n --arg ip "$APP_IP" '{forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true}')"
+  if [[ "$EXISTING_IP" != "$APP_IP" ]]; then
+    echo "Il Proxy Host usa già la porta One Dance 8765 ma ha IP $EXISTING_IP; il nuovo IP DHCP rilevato è $APP_IP."
+    read -r -p "Confermi che questo Proxy Host appartiene a One Dance e autorizzi l'aggiornamento dell'IP? [s/N]: " CONFIRM_UPSTREAM
+    [[ "$CONFIRM_UPSTREAM" =~ ^[sS]([iI])?$ ]] || { echo "Aggiornamento Proxy Host annullato."; exit 1; }
+  fi
+  echo "Il dominio è assegnato alla porta One Dance 8765: aggiorno l'upstream preservando le altre impostazioni."
+  HOST_NOW="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$NPM_API/nginx/proxy-hosts/$HOST_ID")"
+  HOST_BODY="$(jq -n --arg ip "$APP_IP" --argjson h "$HOST_NOW" '{domain_names:$h.domain_names,forward_scheme:"http",forward_host:$ip,forward_port:8765,certificate_id:($h.certificate_id // 0),ssl_forced:($h.ssl_forced // false),hsts_enabled:($h.hsts_enabled // false),hsts_subdomains:($h.hsts_subdomains // false),trust_forwarded_proto:($h.trust_forwarded_proto // false),http2_support:($h.http2_support // true),block_exploits:($h.block_exploits // true),caching_enabled:($h.caching_enabled // false),allow_websocket_upgrade:true,access_list_id:($h.access_list_id // 0),advanced_config:($h.advanced_config // ""),enabled:($h.enabled // true),meta:($h.meta // {}),locations:($h.locations // [])}')"
   curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$HOST_BODY" "$NPM_API/nginx/proxy-hosts/$HOST_ID" >/dev/null
 else
   HOST_BODY="$(jq -n --arg d "$DOMAIN" --arg ip "$APP_IP" '{domain_names:[$d],forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true,block_exploits:true,caching_enabled:false,access_list_id:0,certificate_id:0,ssl_forced:false,http2_support:true,enabled:true,meta:{}}')"
@@ -335,7 +341,9 @@ API="http://$NIP:81/api"
 TOKEN=$(curl -fsS --connect-timeout 5 -H 'Content-Type: application/json' -d "$(jq -n --arg e "$EMAIL" --arg p "$PASS" '{identity:$e,secret:$p}')" "$API/tokens" | jq -r '.token // empty') || exit 0
 CURRENT=$(curl -fsS --connect-timeout 5 -H "Authorization: Bearer $TOKEN" "$API/nginx/proxy-hosts/$ID" | jq -r '.forward_host // empty') || exit 0
 [[ "$CURRENT" == "$IP" ]] && exit 0
-curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$(jq -n --arg ip "$IP" '{forward_host:$ip}')" "$API/nginx/proxy-hosts/$ID" >/dev/null
+HOST_NOW=$(curl -fsS --connect-timeout 5 -H "Authorization: Bearer $TOKEN" "$API/nginx/proxy-hosts/$ID") || exit 0
+BODY=$(jq -n --arg ip "$IP" --argjson h "$HOST_NOW" '{domain_names:$h.domain_names,forward_scheme:"http",forward_host:$ip,forward_port:8765,certificate_id:($h.certificate_id // 0),ssl_forced:($h.ssl_forced // false),hsts_enabled:($h.hsts_enabled // false),hsts_subdomains:($h.hsts_subdomains // false),trust_forwarded_proto:($h.trust_forwarded_proto // false),http2_support:($h.http2_support // true),block_exploits:($h.block_exploits // true),caching_enabled:($h.caching_enabled // false),allow_websocket_upgrade:true,access_list_id:($h.access_list_id // 0),advanced_config:($h.advanced_config // ""),enabled:($h.enabled // true),meta:($h.meta // {}),locations:($h.locations // [])}')
+curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$BODY" "$API/nginx/proxy-hosts/$ID" >/dev/null || exit 0
 printf '%s\n' "$IP" > "$D/last-ip"
 logger -t onedance-proxy-sync "Aggiornato upstream One Dance: $CURRENT -> $IP"
 SYNC
