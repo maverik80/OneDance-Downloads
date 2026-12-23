@@ -212,3 +212,103 @@ else
   echo "One Dance già installato: mantengo configurazione, database, chiavi e servizio esistenti."
   ADMIN_KEY="$(pct exec "$APP_CTID" -- sh -lc "sed -n 's/^ONEDANCE_ADMIN_KEY=//p' /etc/onedance/server.env" | head -n1)"
 fi
+
+if [[ -z "$NPM_EXISTING" ]]; then
+  if [[ -n "$APP_EXISTING" ]]; then
+    NPM_CTID=""
+    for ((id=100; id<100000; id++)); do if ! used "$id"; then NPM_CTID="$id"; break; fi; done
+    [[ -n "$NPM_CTID" ]] || { echo "Nessun CTID libero per NPM."; exit 1; }
+  fi
+  CURRENT_STEP="creazione LXC Nginx Proxy Manager"
+  if ss -ltn | awk '{print $4}' | grep -Eq '(^|:)(80|443)$'; then echo "Le porte 80/443 risultano già occupate sul nodo PVE. Non creo un NPM che entrerebbe in conflitto."; exit 1; fi
+  create_ct "$NPM_CTID" "$NPM_HOSTNAME" "$NPM_CPU" "$NPM_RAM" "$NPM_DISK" "nesting=1,keyctl=1"
+  CURRENT_STEP="installazione Docker e Nginx Proxy Manager"
+  pct exec "$NPM_CTID" -- bash -lc 'set -Eeuo pipefail; export DEBIAN_FRONTEND=noninteractive; apt-get update; apt-get install -y ca-certificates curl docker.io docker-compose; systemctl enable --now docker; mkdir -p /opt/nginx-proxy-manager/data /opt/nginx-proxy-manager/letsencrypt; cat > /opt/nginx-proxy-manager/docker-compose.yml <<"YAML"
+version: "3.8"
+services:
+  app:
+    image: jc21/nginx-proxy-manager:2.17.1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "81:81"
+      - "443:443"
+    environment:
+      TZ: Europe/Rome
+    volumes:
+      - ./data:/data
+      - ./letsencrypt:/etc/letsencrypt
+YAML
+cd /opt/nginx-proxy-manager; docker-compose up -d;'
+fi
+
+CURRENT_STEP="rilevamento indirizzi e accesso NPM"
+APP_IP=""
+for _ in {1..30}; do APP_IP="$(pct exec "$APP_CTID" -- hostname -I 2>/dev/null | awk '{print $1}' || true)"; [[ -n "$APP_IP" ]] && break; sleep 2; done
+[[ -n "$APP_IP" ]] || { echo "Non riesco a rilevare l'IP DHCP di One Dance."; exit 1; }
+NPM_IP="$(pct exec "$NPM_CTID" -- hostname -I 2>/dev/null | awk '{print $1}' || true)"
+[[ -n "$NPM_IP" ]] || { echo "Non riesco a rilevare l'IP di NPM. Verificare che il CT $NPM_CTID sia acceso."; exit 1; }
+if ! pct exec "$NPM_CTID" -- sh -lc 'docker ps --format "{{.Image}}" | grep -Eqi "jc21/nginx-proxy-manager|nginx-proxy-manager"'; then
+  echo "Nginx Proxy Manager non risulta in esecuzione nel CT $NPM_CTID. Nessuna modifica effettuata."; exit 1
+fi
+NPM_READY=0
+for _ in {1..60}; do
+  if curl -fsS --connect-timeout 2 "http://$NPM_IP:81/api/" >/dev/null 2>&1; then NPM_READY=1; break; fi
+  sleep 2
+done
+((NPM_READY==1)) || { echo "Pannello/API NPM non pronto su http://$NPM_IP:81. Verificare il container Docker."; exit 1; }
+
+if [[ -z "$NPM_EXISTING" ]]; then
+  echo
+  echo "Nginx Proxy Manager è pronto. Per completare la configurazione iniziale apri: http://$NPM_IP:81"
+  echo "Crea l'account amministratore dalla schermata iniziale. Poi torna qui."
+  read -r -p "Premi INVIO quando hai creato l'account amministratore... " _
+fi
+read -r -p "Email amministratore NPM: " NPM_EMAIL
+read -r -s -p "Password amministratore NPM: " NPM_PASSWORD; echo
+[[ -n "$NPM_EMAIL" && -n "$NPM_PASSWORD" ]] || { echo "Credenziali NPM mancanti."; exit 1; }
+NPM_API="http://$NPM_IP:81/api"
+TOKEN="$(curl -fsS --connect-timeout 5 -H 'Content-Type: application/json' -d "$(jq -n --arg e "$NPM_EMAIL" --arg p "$NPM_PASSWORD" '{identity:$e,secret:$p}')" "$NPM_API/tokens" | jq -r '.token // empty')" || true
+[[ -n "$TOKEN" ]] || { echo "Autenticazione NPM non riuscita. Verifica email/password e ripeti l'installer."; exit 1; }
+
+CURRENT_STEP="verifica collisioni e configurazione Proxy Host NPM"
+HOSTS="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$NPM_API/nginx/proxy-hosts")"
+MATCH="$(jq -c --arg d "$DOMAIN" '[.[] | select((.domain_names // []) | index($d))]' <<<"$HOSTS")"
+COUNT="$(jq 'length' <<<"$MATCH")"
+if (( COUNT > 1 )); then echo "Il dominio compare in più Proxy Host NPM. Interrompo per evitare modifiche ambigue."; exit 1; fi
+if (( COUNT == 1 )); then
+  HOST_ID="$(jq -r '.[0].id' <<<"$MATCH")"
+  EXISTING_PORT="$(jq -r '.[0].forward_port // 0' <<<"$MATCH")"
+  EXISTING_IP="$(jq -r '.[0].forward_host // empty' <<<"$MATCH")"
+  if [[ "$EXISTING_PORT" != "8765" && "$EXISTING_IP" != "$APP_IP" ]]; then
+    echo "Il dominio $DOMAIN è già usato da un altro servizio (upstream $EXISTING_IP:$EXISTING_PORT). Non lo modifico."
+    exit 1
+  fi
+  echo "Il dominio è già assegnato al Proxy Host One Dance ID $HOST_ID: aggiorno solo l'upstream."
+  HOST_BODY="$(jq -c --arg ip "$APP_IP" '.[0] | {domain_names,forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true,block_exploits:(.block_exploits // true),caching_enabled:(.caching_enabled // false),access_list_id:(.access_list_id // 0),certificate_id:(.certificate_id // 0),ssl_forced:(.ssl_forced // false),http2_support:(.http2_support // true),enabled:true,meta:(.meta // {})}' <<<"$MATCH")"
+  curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$HOST_BODY" "$NPM_API/nginx/proxy-hosts/$HOST_ID" >/dev/null
+else
+  HOST_BODY="$(jq -n --arg d "$DOMAIN" --arg ip "$APP_IP" '{domain_names:[$d],forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true,block_exploits:true,caching_enabled:false,access_list_id:0,certificate_id:0,ssl_forced:false,http2_support:true,enabled:true,meta:{}}')"
+  HOST_ID="$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$HOST_BODY" "$NPM_API/nginx/proxy-hosts" | jq -r '.id // empty')"
+  [[ -n "$HOST_ID" ]] || { echo "Creazione Proxy Host non riuscita."; exit 1; }
+fi
+
+# Persistenza root-only: il timer aggiorna l'upstream quando cambia il lease DHCP.
+CURRENT_STEP="installazione sincronizzazione DHCP"
+install -d -m 0700 "$STATE_DIR"
+printf '%s\n' "$NPM_EMAIL" > "$STATE_DIR/npm-email"
+printf '%s\n' "$NPM_PASSWORD" > "$STATE_DIR/npm-password"
+printf '%s\n' "$DOMAIN" > "$STATE_DIR/domain"
+printf '%s\n' "$APP_CTID" > "$STATE_DIR/app-ctid"
+printf '%s\n' "$NPM_CTID" > "$STATE_DIR/npm-ctid"
+printf '%s\n' "$HOST_ID" > "$STATE_DIR/host-id"
+chmod 0600 "$STATE_DIR"/*
+cat > /usr/local/sbin/onedance-proxy-sync <<'SYNC'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+D=/etc/onedance-proxmox
+[[ -s "$D/app-ctid" && -s "$D/npm-ctid" && -s "$D/npm-email" && -s "$D/npm-password" && -s "$D/host-id" ]] || exit 0
+APP=$(cat "$D/app-ctid"); NPM=$(cat "$D/npm-ctid"); EMAIL=$(cat "$D/npm-email"); PASS=$(cat "$D/npm-password"); ID=$(cat "$D/host-id")
+IP=$(pct exec "$APP" -- hostname -I 2>/dev/null | awk '{print $1}' || true); [[ -n "$IP" ]] || exit 0
+NIP=$(pct exec "$NPM" -- hostname -I 2>/dev/null | awk '{print $1}' || true); [[ -n "$NIP" ]] || exit 0
+API="http://$NIP:81/api"
