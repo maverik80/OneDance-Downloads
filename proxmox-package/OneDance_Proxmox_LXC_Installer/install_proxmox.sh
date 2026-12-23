@@ -285,7 +285,7 @@ if (( COUNT == 1 )); then
     exit 1
   fi
   echo "Il dominio è già assegnato al Proxy Host One Dance ID $HOST_ID: aggiorno solo l'upstream."
-  HOST_BODY="$(jq -c --arg ip "$APP_IP" '.[0] | {domain_names,forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true,block_exploits:(.block_exploits // true),caching_enabled:(.caching_enabled // false),access_list_id:(.access_list_id // 0),certificate_id:(.certificate_id // 0),ssl_forced:(.ssl_forced // false),http2_support:(.http2_support // true),enabled:true,meta:(.meta // {})}' <<<"$MATCH")"
+  HOST_BODY="$(jq -n --arg ip "$APP_IP" '{forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true}')"
   curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$HOST_BODY" "$NPM_API/nginx/proxy-hosts/$HOST_ID" >/dev/null
 else
   HOST_BODY="$(jq -n --arg d "$DOMAIN" --arg ip "$APP_IP" '{domain_names:[$d],forward_scheme:"http",forward_host:$ip,forward_port:8765,allow_websocket_upgrade:true,block_exploits:true,caching_enabled:false,access_list_id:0,certificate_id:0,ssl_forced:false,http2_support:true,enabled:true,meta:{}}')"
@@ -362,13 +362,13 @@ if [[ -n "$DNS_IP" && -n "$WAN_IP" && "$DNS_IP" == "$WAN_IP" ]]; then
   fi
   if [[ -n "$CERT_ID" ]]; then
     HOST_NOW="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$NPM_API/nginx/proxy-hosts/$HOST_ID")"
-    BODY="$(jq -c --argjson cert "$CERT_ID" '. + {certificate_id:$cert,ssl_forced:true,http2_support:true,allow_websocket_upgrade:true}' <<<"$HOST_NOW")"
+    BODY="$(jq -c --argjson cert "$CERT_ID" '. | {domain_names,forward_scheme,forward_host,forward_port,certificate_id:$cert,ssl_forced:true,hsts_enabled,hsts_subdomains,trust_forwarded_proto,http2_support:true,block_exploits,caching_enabled,allow_websocket_upgrade:true,access_list_id,advanced_config,enabled:true,meta,locations}' <<<"$HOST_NOW")"
     curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$BODY" "$NPM_API/nginx/proxy-hosts/$HOST_ID" >/dev/null || true
   fi
 fi
 
 sleep 5
-PUBLIC_HEALTH="$(curl -kfsS --connect-timeout 8 "https://$DOMAIN/health" 2>/dev/null || true)"
+PUBLIC_HEALTH="$(curl -fsS --connect-timeout 8 "https://$DOMAIN/health" 2>/dev/null || true)"
 if [[ "$PUBLIC_HEALTH" == *'"version":"0.5.2"'* ]]; then
   echo "HTTPS VERIFICATO: https://$DOMAIN/health risponde correttamente."
 else
