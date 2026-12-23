@@ -111,7 +111,7 @@ fi
 
 # Individua ID disponibili; quando servono due CT nuovi sceglie una coppia consecutiva.
 CURRENT_STEP="assegnazione automatica CTID"
-used(){ [[ -e "/etc/pve/lxc/$1.conf" ]]; }
+used(){ [[ -e "/etc/pve/lxc/$1.conf" || -e "/etc/pve/qemu-server/$1.conf" ]]; }
 if [[ -n "$APP_EXISTING" ]]; then
   APP_CTID="$APP_EXISTING"
   if [[ -n "$NPM_EXISTING" ]]; then
@@ -271,7 +271,7 @@ if ! pct exec "$NPM_CTID" -- sh -lc 'docker ps --format "{{.Image}}" | grep -Eqi
 fi
 NPM_READY=0
 for _ in {1..60}; do
-  if curl -fsS --connect-timeout 2 "http://$NPM_IP:81/api/nginx/proxy-hosts" >/dev/null 2>&1 || [[ "$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 "http://$NPM_IP:81/api/tokens" || true)" == "405" ]]; then NPM_READY=1; break; fi
+  HTTP_CODE="$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 "http://$NPM_IP:81/api/nginx/proxy-hosts" || true)"; if [[ "$HTTP_CODE" == "200" || "$HTTP_CODE" == "401" || "$HTTP_CODE" == "403" ]]; then NPM_READY=1; break; fi
   sleep 2
 done
 ((NPM_READY==1)) || { echo "Pannello/API NPM non pronto su http://$NPM_IP:81. Verificare il container Docker."; exit 1; }
