@@ -20,6 +20,12 @@ L'installer verifica il pacchetto con SHA-256 prima di avviarlo. Il codice sorge
 - Richiede il certificato Let's Encrypt solo quando il DNS IPv4/IPv6 coincide con l'IP pubblico rilevato e verifica il risultato HTTPS senza ignorare gli errori del certificato.
 - Non elimina automaticamente i container se un passaggio fallisce; registra il comando e la riga dell'errore nel log.
 
+### Prova della versione 0.6.0 prima della pubblicazione
+
+Il pacchetto di test viene generato da GitHub Actions sul branch di lavoro e allegato alla relativa esecuzione come **OneDance-Proxmox-0.6.0-test**. Scarica lo ZIP e il file SHA-256 dagli artefatti della build; non usare il link `latest` della release pubblica finché la prova non è stata approvata. Il branch di test non pubblica né sostituisce gli asset Windows e Android.
+
+Per verificare il contenuto sul nodo Proxmox senza toccare i container esistenti, prima estrai il pacchetto in una cartella temporanea e controlla il checksum; l'installer mostra un riepilogo e chiede conferma prima di creare nuovi LXC.
+
 ### Unico passaggio iniziale di Nginx Proxy Manager
 
 Se NPM viene creato da zero, al primo avvio apri il pannello indicato dallo script (porta 81) e crea l'account amministratore dalla schermata iniziale. Poi torna al terminale e inserisci email e password per autorizzare la configurazione API. Se NPM esiste già, inserisci le credenziali del suo amministratore.
