@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $EUID -eq 0 ]] || { echo "Esegui come root." >&2; exit 1; }
+BACKUP_DIR=/var/backups/onedance
+STAMP=$(date +%Y%m%d-%H%M%S)
+install -d -m 0700 "$BACKUP_DIR"
+systemctl stop onedance.service
+trap 'systemctl start onedance.service >/dev/null 2>&1 || true' EXIT
+tar -czf "$BACKUP_DIR/onedance-${STAMP}.tar.gz" -C / etc/onedance/server.env var/lib/onedance opt/onedance/server/onedance_server.py
+chmod 0600 "$BACKUP_DIR/onedance-${STAMP}.tar.gz"
+echo "Backup creato: $BACKUP_DIR/onedance-${STAMP}.tar.gz"

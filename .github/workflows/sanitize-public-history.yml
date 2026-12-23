@@ -1,0 +1,36 @@
+name: Remove historical source copies from public branch
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sanitize-public-history.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  rewrite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout current public files
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Replace main history and distribution tag with a clean snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan "clean-public-${GITHUB_RUN_ID}"
+          git checkout origin/main -- .
+          git add -A
+          git commit -m "Clean public download center snapshot"
+          CLEAN_SHA="$(git rev-parse HEAD)"
+          git push --force origin "$CLEAN_SHA:refs/heads/main"
+          git push --force origin "$CLEAN_SHA:refs/tags/distribution-2026.12.23"
+          echo "Clean public snapshot: $CLEAN_SHA"

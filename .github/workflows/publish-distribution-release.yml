@@ -1,0 +1,97 @@
+name: Publish One Dance distribution release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-distribution-release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout public download center
+        uses: actions/checkout@v4
+
+      - name: Collect and verify all three installers
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.WINDOWS_ARTIFACT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRIVATE_REPO_TOKEN:-}" ]; then
+            echo "::error::Configura prima WINDOWS_ARTIFACT_TOKEN seguendo WINDOWS_PUBLISH_SETUP.md."
+            exit 1
+          fi
+          mkdir -p dist
+          API="https://api.github.com/repos/maverik80/onedance-windows-player"
+          AUTH=(-H "Authorization: Bearer $PRIVATE_REPO_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
+
+          api_get() {
+            local url="$1" description="$2" body status
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --location -o "$body" -w '%{http_code}' "${AUTH[@]}" -H "Accept: application/vnd.github+json" "$url")"
+            if [ "$status" != "200" ]; then
+              echo "::error::$description: GitHub API HTTP $status."
+              cat "$body"
+              rm -f "$body"
+              exit 1
+            fi
+            cat "$body"
+            rm -f "$body"
+          }
+
+          echo "Verifica accesso al repository privato..."
+          repo_json="$(api_get "$API" "Lettura repository privato non riuscita")"
+          echo "Repository raggiunto: $(printf '%s' "$repo_json" | jq -r '.full_name // "nome non disponibile"')"
+
+          download_private_asset() {
+            local tag="$1"
+            local asset_name="$2"
+            local destination="$3"
+            local release_json asset_id size
+            echo "Ricerca release privata: $tag"
+            release_json="$(api_get "$API/releases/tags/$tag" "Lettura release $tag non riuscita")"
+            asset_id="$(printf '%s' "$release_json" | jq -r --arg name "$asset_name" '.assets[] | select(.name==$name) | .id' | head -n1)"
+            if [ -z "$asset_id" ] || [ "$asset_id" = "null" ]; then
+              echo "::error::Asset $asset_name non trovato nella release privata $tag."
+              printf '%s' "$release_json" | jq -r '.assets[]?.name'
+              exit 1
+            fi
+            echo "Download asset: $asset_name (ID $asset_id)"
+            curl --fail --location --retry 3 --silent --show-error \
+              "${AUTH[@]}" -H "Accept: application/octet-stream" \
+              "$API/releases/assets/$asset_id" -o "$destination"
+            size="$(stat -c%s "$destination")"
+            echo "File scaricato: $asset_name ($size byte)"
+            test "$size" -gt 100000
+          }
+
+          download_private_asset "v0.6.41-build154" "OneDancePlayerSetup-0.6.41-x64.exe" "dist/OneDancePlayerSetup-0.6.41-x64.exe"
+          download_private_asset "v2.1.0-beta5.1-oauth-ha-fix" "GhostOneDance-2.1.0-beta5.1.apk" "dist/GhostOneDance-2.1.0-beta5.1.apk"
+
+          echo "Verifica pacchetto Proxmox 0.5.2..."
+          test -s downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip
+          cp downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip dist/
+          (cd dist && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
+          echo "Verifica dimensioni finali dei tre pacchetti..."
+          test "$(stat -c%s dist/OneDancePlayerSetup-0.6.41-x64.exe)" -gt 40000000
+          test "$(stat -c%s dist/GhostOneDance-2.1.0-beta5.1.apk)" -gt 100000
+          test "$(stat -c%s dist/OneDance_Proxmox_LXC_Installer_0.5.2.zip)" -gt 1000000
+
+      - name: Create public GitHub Release with the three downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: distribution-2026.12.23
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --title "One Dance — Pacchetti ufficiali" \
+              --notes "Pacchetti di distribuzione One Dance. Windows: 0.6.41. Android GhostOneDance: 2.1.0-beta5.1 (Android 10+). Server Proxmox: 0.5.2. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+          fi

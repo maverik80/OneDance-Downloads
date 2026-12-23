@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $EUID -eq 0 ]] || { echo "Esegui come root." >&2; exit 1; }
+SRC=${1:-}
+[[ -n "$SRC" && -f "$SRC" ]] || { echo "Uso: onedance-update /percorso/onedance_server.py" >&2; exit 2; }
+python3 - "$SRC" <<'PY'
+import ast,sys
+tree=ast.parse(open(sys.argv[1],encoding="utf-8").read())
+v=next((n.value.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(x,ast.Name) and x.id=="VERSION" for x in n.targets) and isinstance(n.value,ast.Constant)),None)
+if not v: raise SystemExit("VERSION non rilevata")
+print("Versione sorgente:",v)
+PY
+BACKUP=$(onedance-backup | sed -n 's/^Backup creato: //p')
+PREVIOUS=$(mktemp)
+cp -a /opt/onedance/server/onedance_server.py "$PREVIOUS"
+TMP=$(mktemp)
+install -o root -g onedance -m 0644 "$SRC" "$TMP"
+python3 -m py_compile "$TMP"
+systemctl stop onedance.service
+install -o root -g onedance -m 0644 "$TMP" /opt/onedance/server/onedance_server.py
+rm -f "$TMP"
+systemctl start onedance.service
+sleep 2
+if ! curl -fsS http://127.0.0.1:8765/health; then
+  echo "Health check fallito: rollback del sorgente." >&2
+  systemctl stop onedance.service || true
+  install -o root -g onedance -m 0644 "$PREVIOUS" /opt/onedance/server/onedance_server.py
+  systemctl start onedance.service
+  sleep 2
+  curl -fsS http://127.0.0.1:8765/health || { echo "Rollback health fallito. Backup: $BACKUP" >&2; exit 1; }
+  rm -f "$PREVIOUS"
+  exit 1
+fi
+rm -f "$PREVIOUS"
+echo "Aggiornamento applicato. Backup: $BACKUP"

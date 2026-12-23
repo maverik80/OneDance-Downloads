@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $EUID -eq 0 ]] || { echo "Esegui come root." >&2; exit 1; }
+ARCHIVE=${1:-}
+[[ -f "$ARCHIVE" ]] || { echo "Uso: onedance-restore /var/backups/onedance/onedance-DATA.tar.gz" >&2; exit 2; }
+case "$ARCHIVE" in /var/backups/onedance/*.tar.gz) ;; *) echo "Per sicurezza accetto solo backup in /var/backups/onedance/." >&2; exit 2;; esac
+tar -tzf "$ARCHIVE" >/dev/null
+read -r -p "Ripristinare $ARCHIVE? I dati correnti saranno sovrascritti. [s/N]: " OK
+[[ "$OK" =~ ^[sS]([iI])?$ ]] || exit 0
+systemctl stop onedance.service
+trap 'systemctl start onedance.service >/dev/null 2>&1 || true' EXIT
+tar -xzf "$ARCHIVE" -C /
+chown -R onedance:onedance /var/lib/onedance
+chown root:onedance /opt/onedance/server/onedance_server.py
+chmod 0644 /opt/onedance/server/onedance_server.py
+chmod 0640 /etc/onedance/server.env
+systemctl start onedance.service
+sleep 2
+curl -fsS http://127.0.0.1:8765/health
+trap - EXIT

@@ -1,0 +1,91 @@
+name: Build private-source Proxmox binary package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "proxmox-package/**"
+      - ".github/workflows/package-proxmox.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout public download center
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build server executable from private source
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.WINDOWS_ARTIFACT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRIVATE_REPO_TOKEN:-}" ]; then
+            echo "::error::Manca WINDOWS_ARTIFACT_TOKEN: serve un token in lettura al repository privato onedance-windows-player."
+            exit 1
+          fi
+          mkdir -p /tmp/onedance-build proxmox-package/OneDance_Proxmox_LXC_Installer/server
+          API="https://api.github.com/repos/maverik80/onedance-windows-player/contents/onedance_server-0.5.2.py?ref=main"
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $PRIVATE_REPO_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$API" \
+            | jq -r '.content' | tr -d '\n' | base64 -d > /tmp/onedance-build/onedance_server.py
+          grep -q 'VERSION = "0.5.2"' /tmp/onedance-build/onedance_server.py
+          cat > /tmp/onedance-build/launcher.py <<'PY'
+          import os
+          import uvicorn
+          from onedance_server import app
+
+          if __name__ == "__main__":
+              uvicorn.run(
+                  app,
+                  host=os.getenv("ONEDANCE_HOST", "0.0.0.0"),
+                  port=int(os.getenv("ONEDANCE_PORT", "8765")),
+                  workers=1,
+                  log_level="info",
+              )
+          PY
+          python -m pip install --upgrade pip
+          python -m pip install "fastapi==0.165.2" "uvicorn==0.56.0" "websockets==16.0" "pyinstaller==6.19.0"
+          cd /tmp/onedance-build
+          pyinstaller --clean --noconfirm --onefile --name onedance-server \
+            --collect-all fastapi --collect-all starlette --collect-all pydantic \
+            --collect-all uvicorn --collect-all websockets \
+            --hidden-import=uvicorn.logging --hidden-import=uvicorn.loops.auto \
+            --hidden-import=uvicorn.protocols.http.auto --hidden-import=uvicorn.protocols.websockets.auto \
+            launcher.py
+          test -s dist/onedance-server
+          chmod 0755 dist/onedance-server
+          install -m 0755 dist/onedance-server "$GITHUB_WORKSPACE/proxmox-package/OneDance_Proxmox_LXC_Installer/server/onedance-server"
+          file "$GITHUB_WORKSPACE/proxmox-package/OneDance_Proxmox_LXC_Installer/server/onedance-server"
+
+      - name: Build and verify Proxmox ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p downloads
+          cd proxmox-package
+          zip -qr ../downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip OneDance_Proxmox_LXC_Installer
+          cd ..
+          unzip -t downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip
+          sha256sum downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip > downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip.sha256
+
+      - name: Publish package to public repository
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip.sha256
+          if git diff --cached --quiet; then
+            echo "Package già aggiornato."
+          else
+            git commit -m "Publish One Dance Proxmox 0.5.2 binary installer"
+            git push origin HEAD:main
+          fi
