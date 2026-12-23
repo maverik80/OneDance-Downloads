@@ -271,7 +271,7 @@ if ! pct exec "$NPM_CTID" -- sh -lc 'docker ps --format "{{.Image}}" | grep -Eqi
 fi
 NPM_READY=0
 for _ in {1..60}; do
-  if curl -fsS --connect-timeout 2 "http://$NPM_IP:81/api/" >/dev/null 2>&1; then NPM_READY=1; break; fi
+  if curl -fsS --connect-timeout 2 "http://$NPM_IP:81/api/nginx/proxy-hosts" >/dev/null 2>&1 || [[ "$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 "http://$NPM_IP:81/api/tokens" || true)" == "405" ]]; then NPM_READY=1; break; fi
   sleep 2
 done
 ((NPM_READY==1)) || { echo "Pannello/API NPM non pronto su http://$NPM_IP:81. Verificare il container Docker."; exit 1; }
@@ -298,7 +298,7 @@ if (( COUNT == 1 )); then
   HOST_ID="$(jq -r '.[0].id' <<<"$MATCH")"
   EXISTING_PORT="$(jq -r '.[0].forward_port // 0' <<<"$MATCH")"
   EXISTING_IP="$(jq -r '.[0].forward_host // empty' <<<"$MATCH")"
-  if [[ "$EXISTING_PORT" != "8765" && "$EXISTING_IP" != "$APP_IP" ]]; then
+  if [[ "$EXISTING_PORT" != "8765" || ( -n "$EXISTING_IP" && "$EXISTING_IP" != "$APP_IP" ) ]]; then
     echo "Il dominio $DOMAIN è già usato da un altro servizio (upstream $EXISTING_IP:$EXISTING_PORT). Non lo modifico."
     exit 1
   fi
