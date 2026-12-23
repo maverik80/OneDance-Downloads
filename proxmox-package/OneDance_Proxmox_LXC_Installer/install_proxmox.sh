@@ -157,7 +157,7 @@ fi
 
 say "Riepilogo"
 echo "Dominio: $DOMAIN"
-echo "One Dance: CT $APP_CTID (DHCP), $APP_CPU CPU, ${APP_RAM}MB, ${APP_DISK}GB"
+if [[ -n "$APP_EXISTING" ]]; then echo "One Dance: riutilizzo CT $APP_CTID (nessuna reinstallazione)"; else echo "One Dance: nuovo CT $APP_CTID (DHCP), $APP_CPU CPU, ${APP_RAM}MB, ${APP_DISK}GB"; fi
 if [[ -n "$NPM_EXISTING" ]]; then echo "NPM: riutilizzo CT $NPM_CTID"; else echo "NPM: nuovo CT $NPM_CTID, $NPM_CPU CPU, ${NPM_RAM}MB, ${NPM_DISK}GB"; fi
 read -r -p "Confermi? [s/N]: " CONFIRM
 [[ "$CONFIRM" =~ ^[sS]([iI])?$ ]] || { echo "Annullato."; exit 0; }
