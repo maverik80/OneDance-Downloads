@@ -138,14 +138,22 @@ else
   echo "Assegnazione automatica: One Dance CT $APP_CTID, Nginx Proxy Manager CT $NPM_CTID."
 fi
 
-read -r -p "CPU One Dance [1]: " APP_CPU; APP_CPU="${APP_CPU:-1}"
-read -r -p "RAM One Dance MB [1024]: " APP_RAM; APP_RAM="${APP_RAM:-1024}"
-read -r -p "Disco One Dance GB [8]: " APP_DISK; APP_DISK="${APP_DISK:-8}"
-read -r -p "CPU Nginx Proxy Manager [1]: " NPM_CPU; NPM_CPU="${NPM_CPU:-1}"
-read -r -p "RAM Nginx Proxy Manager MB [1024]: " NPM_RAM; NPM_RAM="${NPM_RAM:-1024}"
-read -r -p "Disco Nginx Proxy Manager GB [8]: " NPM_DISK; NPM_DISK="${NPM_DISK:-8}"
-for n in "$APP_CPU" "$APP_RAM" "$APP_DISK" "$NPM_CPU" "$NPM_RAM" "$NPM_DISK"; do [[ "$n" =~ ^[0-9]+$ ]] || { echo "Le risorse devono essere numeri interi."; exit 1; }; done
-((APP_CPU>=1 && APP_RAM>=512 && APP_DISK>=5 && NPM_CPU>=1 && NPM_RAM>=768 && NPM_DISK>=5)) || { echo "Minimi: 1 CPU, 512MB One Dance, 768MB NPM, 5GB per disco."; exit 1; }
+APP_CPU=1; APP_RAM=1024; APP_DISK=8
+NPM_CPU=1; NPM_RAM=1024; NPM_DISK=8
+if [[ -z "$APP_EXISTING" ]]; then
+  read -r -p "CPU One Dance [1]: " APP_CPU; APP_CPU="${APP_CPU:-1}"
+  read -r -p "RAM One Dance MB [1024]: " APP_RAM; APP_RAM="${APP_RAM:-1024}"
+  read -r -p "Disco One Dance GB [8]: " APP_DISK; APP_DISK="${APP_DISK:-8}"
+  for n in "$APP_CPU" "$APP_RAM" "$APP_DISK"; do [[ "$n" =~ ^[0-9]+$ ]] || { echo "Le risorse One Dance devono essere numeri interi."; exit 1; }; done
+  ((APP_CPU>=1 && APP_RAM>=512 && APP_DISK>=5)) || { echo "Minimi One Dance: 1 CPU, 512MB RAM, 5GB disco."; exit 1; }
+fi
+if [[ -z "$NPM_EXISTING" ]]; then
+  read -r -p "CPU Nginx Proxy Manager [1]: " NPM_CPU; NPM_CPU="${NPM_CPU:-1}"
+  read -r -p "RAM Nginx Proxy Manager MB [1024]: " NPM_RAM; NPM_RAM="${NPM_RAM:-1024}"
+  read -r -p "Disco Nginx Proxy Manager GB [8]: " NPM_DISK; NPM_DISK="${NPM_DISK:-8}"
+  for n in "$NPM_CPU" "$NPM_RAM" "$NPM_DISK"; do [[ "$n" =~ ^[0-9]+$ ]] || { echo "Le risorse NPM devono essere numeri interi."; exit 1; }; done
+  ((NPM_CPU>=1 && NPM_RAM>=768 && NPM_DISK>=5)) || { echo "Minimi NPM: 1 CPU, 768MB RAM, 5GB disco."; exit 1; }
+fi
 
 say "Riepilogo"
 echo "Dominio: $DOMAIN"
