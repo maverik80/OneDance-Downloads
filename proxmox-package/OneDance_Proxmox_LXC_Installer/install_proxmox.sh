@@ -56,12 +56,23 @@ TEMPLATE="$(pveam available --section system | awk '$2 ~ /^debian-12-standard_12
 # Cerca un NPM già presente in un qualsiasi LXC senza modificare i container esaminati.
 CURRENT_STEP="ricerca Nginx Proxy Manager esistente"
 NPM_CANDIDATES=()
+POSSIBLE_STOPPED_NPM=()
 while read -r id _; do
   [[ "$id" =~ ^[0-9]+$ ]] || continue
   if pct exec "$id" -- sh -lc "docker ps -a --format '{{.Image}} {{.Names}}' 2>/dev/null | grep -Eqi 'jc21/nginx-proxy-manager|nginx-proxy-manager'"; then
     NPM_CANDIDATES+=("$id")
+  else
+    STATUS="$(pct status "$id" 2>/dev/null | awk '{print $2}' || true)"
+    HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
+    if [[ "$STATUS" == "stopped" && "${HOST,,}" =~ (proxy|nginx|npm) ]]; then
+      POSSIBLE_STOPPED_NPM+=("$id")
+    fi
   fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
+if (("${#POSSIBLE_STOPPED_NPM[@]}" > 0)); then
+  echo "Possibile NPM in LXC spento: CT ${POSSIBLE_STOPPED_NPM[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
+  exit 1
+fi
 if (("${#NPM_CANDIDATES[@]}" > 1)); then
   echo "Rilevati più Nginx Proxy Manager nei CT: ${NPM_CANDIDATES[*]}. Per sicurezza interrompo senza modificarli."
   exit 1
@@ -70,12 +81,23 @@ NPM_EXISTING="${NPM_CANDIDATES[0]:-}"
 
 # Riconosce un'installazione One Dance precedente per evitare di creare un secondo server.
 APP_CANDIDATES=()
+POSSIBLE_STOPPED_APP=()
 while read -r id _; do
   [[ "$id" =~ ^[0-9]+$ ]] || continue
   if pct exec "$id" -- sh -lc 'test -x /opt/onedance/server/onedance-server && test -s /etc/onedance/server.env' >/dev/null 2>&1; then
     APP_CANDIDATES+=("$id")
+  else
+    STATUS="$(pct status "$id" 2>/dev/null | awk '{print $2}' || true)"
+    HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
+    if [[ "$STATUS" == "stopped" && "${HOST,,}" == "onedance" ]]; then
+      POSSIBLE_STOPPED_APP+=("$id")
+    fi
   fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
+if (("${#POSSIBLE_STOPPED_APP[@]}" > 0)); then
+  echo "Possibile server One Dance in LXC spento: CT ${POSSIBLE_STOPPED_APP[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
+  exit 1
+fi
 if (("${#APP_CANDIDATES[@]}" > 1)); then
   echo "Rilevati più server One Dance: ${APP_CANDIDATES[*]}. Interrompo per evitare una scelta ambigua."
   exit 1
