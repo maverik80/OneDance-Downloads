@@ -112,20 +112,6 @@ else
   [[ -n "$APP_CTID" ]] || { echo "Non trovo due CTID liberi consecutivi."; exit 1; }
   echo "Assegnazione automatica: One Dance CT $APP_CTID, Nginx Proxy Manager CT $NPM_CTID."
 fi
-elif [[ -n "$NPM_EXISTING" ]]; then
-  APP_CTID=""
-  for ((id=100; id<100000; id++)); do if ! used "$id"; then APP_CTID="$id"; break; fi; done
-  [[ -n "$APP_CTID" ]] || { echo "Nessun CTID libero."; exit 1; }
-  NPM_CTID="$NPM_EXISTING"
-  echo "Nginx Proxy Manager esistente rilevato nel CT $NPM_CTID: verrà riutilizzato."
-else
-  APP_CTID=""; NPM_CTID=""
-  for ((id=100; id<99999; id++)); do
-    if ! used "$id" && ! used "$((id+1))"; then APP_CTID="$id"; NPM_CTID="$((id+1))"; break; fi
-  done
-  [[ -n "$APP_CTID" ]] || { echo "Non trovo due CTID liberi consecutivi."; exit 1; }
-  echo "Assegnazione automatica: One Dance CT $APP_CTID, Nginx Proxy Manager CT $NPM_CTID."
-fi
 
 read -r -p "CPU One Dance [1]: " APP_CPU; APP_CPU="${APP_CPU:-1}"
 read -r -p "RAM One Dance MB [1024]: " APP_RAM; APP_RAM="${APP_RAM:-1024}"
