@@ -20,7 +20,9 @@ echo "======================================================"
 echo "Download pacchetto ufficiale..."
 curl --fail --location --silent --show-error --retry 3 "$BASE/downloads/$PACKAGE" -o "$WORK/package.zip"
 curl --fail --location --silent --show-error --retry 3 "$BASE/downloads/$PACKAGE.sha256" -o "$WORK/package.zip.sha256"
-(cd "$WORK" && sha256sum -c package.zip.sha256)
+EXPECTED="$(awk '{print $1}' "$WORK/package.zip.sha256")"
+ACTUAL="$(sha256sum "$WORK/package.zip" | awk '{print $1}')"
+[[ -n "$EXPECTED" && "$EXPECTED" == "$ACTUAL" ]] || { echo "ERRORE: checksum SHA-256 non valido." >&2; exit 1; }
 python3 -m zipfile -t "$WORK/package.zip"
 python3 -m zipfile -e "$WORK/package.zip" "$WORK"
 INSTALLER="$WORK/OneDance_Proxmox_LXC_Installer/install_proxmox.sh"
