@@ -112,3 +112,103 @@ else
   [[ -n "$APP_CTID" ]] || { echo "Non trovo due CTID liberi consecutivi."; exit 1; }
   echo "Assegnazione automatica: One Dance CT $APP_CTID, Nginx Proxy Manager CT $NPM_CTID."
 fi
+elif [[ -n "$NPM_EXISTING" ]]; then
+  APP_CTID=""
+  for ((id=100; id<100000; id++)); do if ! used "$id"; then APP_CTID="$id"; break; fi; done
+  [[ -n "$APP_CTID" ]] || { echo "Nessun CTID libero."; exit 1; }
+  NPM_CTID="$NPM_EXISTING"
+  echo "Nginx Proxy Manager esistente rilevato nel CT $NPM_CTID: verrà riutilizzato."
+else
+  APP_CTID=""; NPM_CTID=""
+  for ((id=100; id<99999; id++)); do
+    if ! used "$id" && ! used "$((id+1))"; then APP_CTID="$id"; NPM_CTID="$((id+1))"; break; fi
+  done
+  [[ -n "$APP_CTID" ]] || { echo "Non trovo due CTID liberi consecutivi."; exit 1; }
+  echo "Assegnazione automatica: One Dance CT $APP_CTID, Nginx Proxy Manager CT $NPM_CTID."
+fi
+
+read -r -p "CPU One Dance [1]: " APP_CPU; APP_CPU="${APP_CPU:-1}"
+read -r -p "RAM One Dance MB [1024]: " APP_RAM; APP_RAM="${APP_RAM:-1024}"
+read -r -p "Disco One Dance GB [8]: " APP_DISK; APP_DISK="${APP_DISK:-8}"
+read -r -p "CPU Nginx Proxy Manager [1]: " NPM_CPU; NPM_CPU="${NPM_CPU:-1}"
+read -r -p "RAM Nginx Proxy Manager MB [1024]: " NPM_RAM; NPM_RAM="${NPM_RAM:-1024}"
+read -r -p "Disco Nginx Proxy Manager GB [8]: " NPM_DISK; NPM_DISK="${NPM_DISK:-8}"
+for n in "$APP_CPU" "$APP_RAM" "$APP_DISK" "$NPM_CPU" "$NPM_RAM" "$NPM_DISK"; do [[ "$n" =~ ^[0-9]+$ ]] || { echo "Le risorse devono essere numeri interi."; exit 1; }; done
+((APP_CPU>=1 && APP_RAM>=512 && APP_DISK>=5 && NPM_CPU>=1 && NPM_RAM>=768 && NPM_DISK>=5)) || { echo "Minimi: 1 CPU, 512MB One Dance, 768MB NPM, 5GB per disco."; exit 1; }
+
+say "Riepilogo"
+echo "Dominio: $DOMAIN"
+echo "One Dance: CT $APP_CTID (DHCP), $APP_CPU CPU, ${APP_RAM}MB, ${APP_DISK}GB"
+if [[ -n "$NPM_EXISTING" ]]; then echo "NPM: riutilizzo CT $NPM_CTID"; else echo "NPM: nuovo CT $NPM_CTID, $NPM_CPU CPU, ${NPM_RAM}MB, ${NPM_DISK}GB"; fi
+read -r -p "Confermi? [s/N]: " CONFIRM
+[[ "$CONFIRM" =~ ^[sS]([iI])?$ ]] || { echo "Annullato."; exit 0; }
+
+CURRENT_STEP="download template Debian"
+if ! pveam list "$TPL_STORE" | grep -Fq "$TEMPLATE"; then pveam download "$TPL_STORE" "$TEMPLATE"; fi
+
+create_ct(){
+  local id="$1" host="$2" cpu="$3" ram="$4" disk="$5" features="${6:-}"
+  pct create "$id" "$TPL_STORE:vztmpl/$TEMPLATE" --hostname "$host" --ostype debian --arch amd64 --cores "$cpu" --memory "$ram" --swap 512 --rootfs "$ROOT_STORE:$disk" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --unprivileged 1 --onboot 1
+  if [[ -n "$features" ]]; then pct set "$id" --features "$features"; fi
+  pct start "$id"
+  local ready=0
+  for _ in {1..60}; do if pct exec "$id" -- true >/dev/null 2>&1; then ready=1; break; fi; sleep 2; done
+  ((ready==1)) || { echo "CT $id non si avvia."; return 1; }
+}
+
+CURRENT_STEP="creazione e configurazione LXC One Dance"
+if [[ -z "$APP_EXISTING" ]]; then
+create_ct "$APP_CTID" "$APP_HOSTNAME" "$APP_CPU" "$APP_RAM" "$APP_DISK"
+pct exec "$APP_CTID" -- bash -lc 'export DEBIAN_FRONTEND=noninteractive; apt-get update; apt-get install -y --no-install-recommends ca-certificates curl libsqlite3-0 libssl3 libffi8; apt-get clean; rm -rf /var/lib/apt/lists/*'
+STAGE="$(mktemp -d)"; cp "$SCRIPT_DIR/server/onedance-server" "$STAGE/onedance-server"
+pct push "$APP_CTID" "$STAGE/onedance-server" /tmp/onedance-server; rm -rf "$STAGE"
+pct exec "$APP_CTID" -- bash -lc '
+set -Eeuo pipefail
+getent group onedance >/dev/null || groupadd --system onedance
+id onedance >/dev/null 2>&1 || useradd --system --gid onedance --home-dir /opt/onedance --shell /usr/sbin/nologin onedance
+install -d -o root -g onedance -m 0750 /opt/onedance/server /etc/onedance
+install -d -o onedance -g onedance -m 0750 /var/lib/onedance
+install -o root -g onedance -m 0755 /tmp/onedance-server /opt/onedance/server/onedance-server
+rm -f /tmp/onedance-server
+'
+ADMIN_KEY="$(openssl rand -hex 32)"; SIGNING_SECRET="$(openssl rand -hex 48)"
+ENV_TMP="$(mktemp)"; chmod 0600 "$ENV_TMP"
+cat > "$ENV_TMP" <<ENV
+ONEDANCE_HOST=0.0.0.0
+ONEDANCE_PORT=8765
+ONEDANCE_PUBLIC_URL=$PUBLIC_URL
+ONEDANCE_DB=/var/lib/onedance/onedance.sqlite3
+ONEDANCE_ADMIN_KEY=$ADMIN_KEY
+ONEDANCE_SIGNING_SECRET=$SIGNING_SECRET
+ENV
+pct push "$APP_CTID" "$ENV_TMP" /tmp/onedance-server.env; rm -f "$ENV_TMP"
+pct exec "$APP_CTID" -- bash -lc 'install -o root -g onedance -m 0640 /tmp/onedance-server.env /etc/onedance/server.env; rm -f /tmp/onedance-server.env; cat > /etc/systemd/system/onedance.service <<"UNIT"
+[Unit]
+Description=One Dance Central Server
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=onedance
+Group=onedance
+WorkingDirectory=/opt/onedance/server
+EnvironmentFile=/etc/onedance/server.env
+ExecStart=/opt/onedance/server/onedance-server
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/onedance
+UMask=0027
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload; systemctl enable --now onedance.service'
+for utility in onedance-backup onedance-update onedance-restore; do [[ -f "$SCRIPT_DIR/scripts/$utility" ]] && pct push "$APP_CTID" "$SCRIPT_DIR/scripts/$utility" "/usr/local/sbin/$utility"; done
+pct exec "$APP_CTID" -- chmod 0750 /usr/local/sbin/onedance-backup /usr/local/sbin/onedance-update /usr/local/sbin/onedance-restore 2>/dev/null || true
+else
+  echo "One Dance già installato: mantengo configurazione, database, chiavi e servizio esistenti."
+  ADMIN_KEY="$(pct exec "$APP_CTID" -- sh -lc "sed -n 's/^ONEDANCE_ADMIN_KEY=//p' /etc/onedance/server.env" | head -n1)"
+fi
