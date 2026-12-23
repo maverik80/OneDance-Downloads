@@ -62,7 +62,6 @@ while read -r id _; do
   if pct exec "$id" -- sh -lc "docker ps -a --format '{{.Image}} {{.Names}}' 2>/dev/null | grep -Eqi 'jc21/nginx-proxy-manager|nginx-proxy-manager'"; then
     NPM_CANDIDATES+=("$id")
   else
-    STATUS="$(pct status "$id" 2>/dev/null | awk '{print $2}' || true)"
     HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
     if [[ "${HOST,,}" =~ (proxy|nginx|npm) ]]; then
       POSSIBLE_STOPPED_NPM+=("$id")
@@ -70,7 +69,7 @@ while read -r id _; do
   fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
 if (("${#POSSIBLE_STOPPED_NPM[@]}" > 0)); then
-  echo "Possibile NPM in LXC spento: CT ${POSSIBLE_STOPPED_NPM[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
+  echo "Possibile container proxy non verificato: CT ${POSSIBLE_STOPPED_NPM[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
   exit 1
 fi
 if (("${#NPM_CANDIDATES[@]}" > 1)); then
@@ -95,7 +94,7 @@ while read -r id _; do
   fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
 if (("${#POSSIBLE_STOPPED_APP[@]}" > 0)); then
-  echo "Possibile server One Dance in LXC spento: CT ${POSSIBLE_STOPPED_APP[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
+  echo "Possibile container One Dance non verificato: CT ${POSSIBLE_STOPPED_APP[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
   exit 1
 fi
 if (("${#APP_CANDIDATES[@]}" > 1)); then
