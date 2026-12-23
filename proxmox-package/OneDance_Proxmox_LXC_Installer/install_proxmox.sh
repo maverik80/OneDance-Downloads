@@ -298,7 +298,7 @@ if (( COUNT == 1 )); then
   HOST_ID="$(jq -r '.[0].id' <<<"$MATCH")"
   EXISTING_PORT="$(jq -r '.[0].forward_port // 0' <<<"$MATCH")"
   EXISTING_IP="$(jq -r '.[0].forward_host // empty' <<<"$MATCH")"
-  if [[ "$EXISTING_PORT" != "8765" || ( -n "$EXISTING_IP" && "$EXISTING_IP" != "$APP_IP" ) ]]; then
+  if [[ "$EXISTING_PORT" != "8765" && "$EXISTING_IP" != "$APP_IP" ]]; then
     echo "Il dominio $DOMAIN è già usato da un altro servizio (upstream $EXISTING_IP:$EXISTING_PORT). Non lo modifico."
     exit 1
   fi
