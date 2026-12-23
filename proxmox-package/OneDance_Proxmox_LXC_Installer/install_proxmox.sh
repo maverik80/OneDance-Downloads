@@ -314,6 +314,7 @@ printf '%s\n' "$DOMAIN" > "$STATE_DIR/domain"
 printf '%s\n' "$APP_CTID" > "$STATE_DIR/app-ctid"
 printf '%s\n' "$NPM_CTID" > "$STATE_DIR/npm-ctid"
 printf '%s\n' "$HOST_ID" > "$STATE_DIR/host-id"
+printf '%s\n' "$APP_IP" > "$STATE_DIR/last-ip"
 chmod 0600 "$STATE_DIR"/*
 cat > /usr/local/sbin/onedance-proxy-sync <<'SYNC'
 #!/usr/bin/env bash
@@ -322,12 +323,14 @@ D=/etc/onedance-proxmox
 [[ -s "$D/app-ctid" && -s "$D/npm-ctid" && -s "$D/npm-email" && -s "$D/npm-password" && -s "$D/host-id" ]] || exit 0
 APP=$(cat "$D/app-ctid"); NPM=$(cat "$D/npm-ctid"); EMAIL=$(cat "$D/npm-email"); PASS=$(cat "$D/npm-password"); ID=$(cat "$D/host-id")
 IP=$(pct exec "$APP" -- hostname -I 2>/dev/null | awk '{print $1}' || true); [[ -n "$IP" ]] || exit 0
+LAST=$(cat "$D/last-ip" 2>/dev/null || true); [[ "$IP" != "$LAST" ]] || exit 0
 NIP=$(pct exec "$NPM" -- hostname -I 2>/dev/null | awk '{print $1}' || true); [[ -n "$NIP" ]] || exit 0
 API="http://$NIP:81/api"
 TOKEN=$(curl -fsS --connect-timeout 5 -H 'Content-Type: application/json' -d "$(jq -n --arg e "$EMAIL" --arg p "$PASS" '{identity:$e,secret:$p}')" "$API/tokens" | jq -r '.token // empty') || exit 0
 CURRENT=$(curl -fsS --connect-timeout 5 -H "Authorization: Bearer $TOKEN" "$API/nginx/proxy-hosts/$ID" | jq -r '.forward_host // empty') || exit 0
 [[ "$CURRENT" == "$IP" ]] && exit 0
 curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$(jq -n --arg ip "$IP" '{forward_host:$ip}')" "$API/nginx/proxy-hosts/$ID" >/dev/null
+printf '%s\n' "$IP" > "$D/last-ip"
 logger -t onedance-proxy-sync "Aggiornato upstream One Dance: $CURRENT -> $IP"
 SYNC
 chmod 0750 /usr/local/sbin/onedance-proxy-sync
@@ -397,6 +400,7 @@ fi
 say "INSTALLAZIONE SERVER COMPLETATA"
 echo "One Dance: CT $APP_CTID - IP attuale $APP_IP - porta 8765"
 echo "Nginx Proxy Manager: CT $NPM_CTID - IP $NPM_IP - pannello http://$NPM_IP:81"
+echo "IMPORTANTE: crea una prenotazione DHCP per $NPM_IP nel router, così le regole 80/443 restano valide."
 echo "Dominio configurato: $DOMAIN"
 echo "Health locale: $HEALTH"
 echo "Admin Key One Dance (conservare in luogo sicuro): $ADMIN_KEY"
