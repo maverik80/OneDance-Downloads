@@ -64,7 +64,7 @@ while read -r id _; do
   else
     STATUS="$(pct status "$id" 2>/dev/null | awk '{print $2}' || true)"
     HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
-    if [[ "$STATUS" == "stopped" && "${HOST,,}" =~ (proxy|nginx|npm) ]]; then
+    if [[ "${HOST,,}" =~ (proxy|nginx|npm) ]]; then
       POSSIBLE_STOPPED_NPM+=("$id")
     fi
   fi
@@ -89,7 +89,7 @@ while read -r id _; do
   else
     STATUS="$(pct status "$id" 2>/dev/null | awk '{print $2}' || true)"
     HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
-    if [[ "$STATUS" == "stopped" && "${HOST,,}" == "onedance" ]]; then
+    if [[ "${HOST,,}" == "onedance" ]]; then
       POSSIBLE_STOPPED_APP+=("$id")
     fi
   fi
