@@ -69,7 +69,7 @@ while read -r id _; do
   fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
 if (("${#POSSIBLE_STOPPED_NPM[@]}" > 0)); then
-  echo "Possibile container proxy non verificato: CT ${POSSIBLE_STOPPED_NPM[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
+  echo "Possibile container proxy non verificato: CT ${POSSIBLE_STOPPED_NPM[*]}. Verifica che sia NPM e, se è spento, avvialo prima di rieseguire: non creo duplicati."
   exit 1
 fi
 if (("${#NPM_CANDIDATES[@]}" > 1)); then
@@ -86,7 +86,6 @@ while read -r id _; do
   if pct exec "$id" -- sh -lc 'test -x /opt/onedance/server/onedance-server && test -s /etc/onedance/server.env' >/dev/null 2>&1; then
     APP_CANDIDATES+=("$id")
   else
-    STATUS="$(pct status "$id" 2>/dev/null | awk '{print $2}' || true)"
     HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
     if [[ "${HOST,,}" == "onedance" ]]; then
       POSSIBLE_STOPPED_APP+=("$id")
@@ -94,7 +93,7 @@ while read -r id _; do
   fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
 if (("${#POSSIBLE_STOPPED_APP[@]}" > 0)); then
-  echo "Possibile container One Dance non verificato: CT ${POSSIBLE_STOPPED_APP[*]}. Avvialo e riesegui l'installer: non creo un duplicato."
+  echo "Possibile container One Dance non verificato: CT ${POSSIBLE_STOPPED_APP[*]}. Verifica il container e, se è spento, avvialo prima di rieseguire: non creo duplicati."
   exit 1
 fi
 if (("${#APP_CANDIDATES[@]}" > 1)); then
