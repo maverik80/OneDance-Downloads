@@ -14,7 +14,12 @@ fail(){ echo; echo "ERRORE durante: $CURRENT_STEP" >&2; echo "Dettagli nel log: 
 trap 'rc=$?; if (( rc != 0 )); then echo "[ERRORE] riga ${BASH_LINENO[0]:-?}, comando: ${BASH_COMMAND:-sconosciuto}, codice: $rc"; echo "I container creati NON vengono eliminati automaticamente."; echo "Puoi riprendere la procedura rieseguendo lo stesso installer dopo aver risolto il problema."; fi' EXIT
 need(){ command -v "$1" >/dev/null 2>&1 || { echo "Comando mancante: $1"; fail; }; }
 [[ $EUID -eq 0 ]] || { echo "Eseguire dalla shell del nodo Proxmox come root."; exit 1; }
-for c in pct pveam pvesm awk grep openssl curl python3 jq ss; do need "$c"; done
+for c in pct pveam pvesm awk grep openssl curl python3 ss apt-get; do need "$c"; done
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Installo il piccolo componente necessario per le API NPM (jq)..."
+  apt-get update
+  apt-get install -y jq
+fi
 [[ -x "$SCRIPT_DIR/server/onedance-server" ]] || { echo "Binario server mancante nel pacchetto."; exit 1; }
 
 say(){ printf '\n\033[1;36m%s\033[0m\n' "$*"; }
