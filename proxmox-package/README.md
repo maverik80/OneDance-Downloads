@@ -41,7 +41,7 @@ La porta 81 è per il pannello amministrativo: non inoltrarla su Internet. Riser
 - Server One Dance: **0.5.2**
 - Porta interna: **8765**
 - Rete LXC: DHCP
-- Log: `/var/log/onedance-lxc-installer.log`
+- Chiave amministratore One Dance: `/root/onedance-credentials.txt` (permessi 0600)\n- Log: `/var/log/onedance-lxc-installer.log`
 - Backup server: `pct exec ID_CT_ONEDANCE -- onedance-backup`
 
 L'installer è progettato per essere rieseguito in sicurezza: rileva i container One Dance/NPM già presenti, evita duplicati e non modifica un Proxy Host esistente se il dominio risulta assegnato a un servizio diverso.
