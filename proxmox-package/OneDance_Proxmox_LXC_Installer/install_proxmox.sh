@@ -339,21 +339,27 @@ UNIT
 systemctl daemon-reload; systemctl enable --now onedance-proxy-sync.timer
 
 CURRENT_STEP="controllo DNS e HTTPS"
-DNS_IP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1 {print $1}' || true)"
+DNS_IPS="$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u | paste -sd, - || true)"
 WAN_IP="$(curl -4fsS --connect-timeout 8 https://api.ipify.org || true)"
-echo "DNS IPv4: ${DNS_IP:-non risolto}; IP pubblico rilevato: ${WAN_IP:-non rilevato}"
-if [[ -z "$DNS_IP" || -z "$WAN_IP" || "$DNS_IP" != "$WAN_IP" ]]; then
-  echo "ATTENZIONE: il DNS non risulta allineato all'IP pubblico. Let's Encrypt e HTTPS non verranno dichiarati completati."
-  echo "Verifica il record A del dominio e le porte TCP 80 e 443 sul router (inoltro verso $NPM_IP)."
+DNS6_IPS="$(getent ahostsv6 "$DOMAIN" | awk '{print $1}' | sort -u | paste -sd, - || true)"
+WAN6_IP="$(curl -6fsS --connect-timeout 8 https://api64.ipify.org 2>/dev/null || true)"
+DNS_OK=1
+[[ -n "$DNS_IPS" && -n "$WAN_IP" && "$DNS_IPS" == "$WAN_IP" ]] || DNS_OK=0
+if [[ -n "$DNS6_IPS" && "$DNS6_IPS" != "$WAN6_IP" ]]; then DNS_OK=0; fi
+echo "DNS IPv4: ${DNS_IPS:-non risolto}; IP pubblico IPv4: ${WAN_IP:-non rilevato}"
+if [[ -n "$DNS6_IPS" ]]; then echo "DNS IPv6: $DNS6_IPS; IP pubblico IPv6: ${WAN6_IP:-non rilevato}"; fi
+if ((DNS_OK==0)); then
+  echo "ATTENZIONE: i record DNS non risultano allineati agli IP pubblici. Let's Encrypt e HTTPS non verranno dichiarati completati."
+  echo "Verifica i record A/AAAA e le porte TCP 80 e 443 sul router (inoltro verso $NPM_IP)."
 else
-  echo "DNS allineato. Verifico se le porte pubbliche e HTTPS sono già raggiungibili..."
+  echo "DNS allineato. Verifico HTTPS dopo la richiesta del certificato..."
 fi
 
 HEALTH="$(pct exec "$APP_CTID" -- curl -fsS http://127.0.0.1:8765/health 2>/dev/null || true)"
 [[ "$HEALTH" == *'"version":"0.5.2"'* ]] || { echo "Health check One Dance non superato: $HEALTH"; exit 1; }
 
 # Il certificato si richiede solo dopo una prova HTTPS raggiungibile; l'API NPM esegue la challenge HTTP.
-if [[ -n "$DNS_IP" && -n "$WAN_IP" && "$DNS_IP" == "$WAN_IP" ]]; then
+if ((DNS_OK==1)); then
   CERTS="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$NPM_API/nginx/certificates")"
   CERT_ID="$(jq -r --arg d "$DOMAIN" '[.[] | select((.domain_names // []) | index($d))][0].id // empty' <<<"$CERTS")"
   if [[ -z "$CERT_ID" ]]; then
