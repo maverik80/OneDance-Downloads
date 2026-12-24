@@ -99,9 +99,9 @@ while read -r id status _; do
   [[ "$id" =~ ^[0-9]+$ ]] || continue
   signatures=""
   if [[ "$status" == "running" ]]; then
-    signatures="$(detect_signatures_running "$id" || true)"
+    if signatures="$(detect_signatures_running "$id")"; then :; else signatures="UNKNOWN"; fi
   else
-    signatures="$(detect_signatures_stopped "$id" || true)"
+    if signatures="$(detect_signatures_stopped "$id")"; then :; else signatures="UNKNOWN"; fi
   fi
   if grep -qx NPM <<<"$signatures"; then
     if [[ "$status" == "running" ]]; then NPM_CANDIDATES+=("$id"); else STOPPED_NPM+=("$id"); fi
