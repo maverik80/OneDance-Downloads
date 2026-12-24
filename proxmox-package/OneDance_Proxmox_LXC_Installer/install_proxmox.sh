@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-APP_VERSION="0.6.0"
+APP_VERSION="0.6.1"
 APP_HOSTNAME="onedance"
 NPM_HOSTNAME="onedance-proxy"
 LOG_FILE="/var/log/onedance-lxc-installer.log"
