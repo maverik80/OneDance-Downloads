@@ -77,6 +77,7 @@ detect_signatures_running(){
     ((APP)) && echo APP
     ((UNKNOWN)) && echo UNKNOWN
     ((NPM==0 && APP==0 && UNKNOWN==0)) && echo NONE
+    return 0
   ' 2>/dev/null
 }
 
@@ -103,6 +104,7 @@ detect_signatures_stopped(){
   ((app)) && echo APP
   ((unknown)) && echo UNKNOWN
   ((npm==0 && app==0 && unknown==0)) && echo NONE
+  return 0
 }
 
 while read -r id status _; do
