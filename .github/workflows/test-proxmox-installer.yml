@@ -10,7 +10,7 @@ on:
       - ".github/workflows/test-proxmox-installer.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
+    branches: [main, feature/proxmox-auto-npm-installer]
     paths:
       - "proxmox-package/**"
       - ".github/workflows/test-proxmox-installer.yml"
