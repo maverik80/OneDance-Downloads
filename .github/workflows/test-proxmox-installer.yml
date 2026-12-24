@@ -33,3 +33,7 @@ jobs:
           grep -q 'onedance-proxy-sync.timer' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
           grep -q 'sha256sum' proxmox-package/install.sh
           ! grep -q 'DEFAULT_CTID=' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'detect_signatures_running' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'detect_signatures_stopped' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'Entrambi i componenti sono presenti: nessuna installazione o modifica eseguita' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'UNKNOWN_CANDIDATES' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
