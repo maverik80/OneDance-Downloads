@@ -1,6 +1,7 @@
 name: Validate Proxmox installer
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/proxmox-auto-npm-installer
