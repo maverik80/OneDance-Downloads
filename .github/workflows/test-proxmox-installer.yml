@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/proxmox-auto-npm-installer
+      - feature/proxmox-safe-component-detection
     paths:
       - "proxmox-package/**"
       - ".github/workflows/test-proxmox-installer.yml"
@@ -28,7 +29,7 @@ jobs:
       - name: Check installer invariants
         run: |
           set -euo pipefail
-          grep -q 'APP_VERSION="0.6.0"' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'APP_VERSION="0.6.1"' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
           grep -q 'allow_websocket_upgrade:true' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
           grep -q 'onedance-proxy-sync.timer' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
           grep -q 'sha256sum' proxmox-package/install.sh
