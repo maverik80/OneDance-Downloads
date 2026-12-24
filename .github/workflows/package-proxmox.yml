@@ -8,7 +8,7 @@ on:
       - ".github/workflows/package-proxmox.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
+    branches: [main, feature/proxmox-auto-npm-installer]
     paths:
       - "proxmox-package/**"
       - ".github/workflows/package-proxmox.yml"
