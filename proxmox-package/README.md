@@ -14,7 +14,9 @@ L'installer verifica il pacchetto con SHA-256 prima di avviarlo. Il codice sorge
 
 - Rileva automaticamente i CTID disponibili. Se entrambi i container sono nuovi assegna due ID liberi consecutivi: prima One Dance, poi Nginx Proxy Manager.
 - Crea due LXC separati, entrambi con rete DHCP, oppure riutilizza Nginx Proxy Manager se ne trova già uno.
-- Riconosce un server One Dance già installato e lo riutilizza senza reinstallare o rigenerare chiavi e database.
+- Riconosce Nginx Proxy Manager e One Dance tramite firme tecniche (immagini/container Docker, configurazioni e unità di servizio), non tramite hostname o CTID; controlla anche i filesystem dei CT spenti.
+- Applica la regola installa-solo-il-mancante: se entrambi esistono termina senza modifiche; se ne manca uno installa soltanto quello; se mancano entrambi installa entrambi. Se un CT è spento, ambiguo o non ispezionabile, si ferma invece di creare duplicati.
+- Riutilizza un server One Dance già installato senza reinstallare o rigenerare chiavi e database.
 - Configura il Proxy Host tramite API ufficiale Nginx Proxy Manager, con upstream HTTP sulla porta 8765 e WebSocket abilitato.
 - Controlla periodicamente l'IP DHCP di One Dance e aggiorna l'upstream NPM quando cambia.
 - Richiede il certificato Let's Encrypt solo quando il DNS IPv4/IPv6 coincide con l'IP pubblico rilevato e verifica il risultato HTTPS senza ignorare gli errori del certificato.
