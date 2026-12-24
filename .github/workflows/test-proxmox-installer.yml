@@ -1,0 +1,43 @@
+name: Validate Proxmox installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/proxmox-auto-npm-installer
+      - feature/proxmox-safe-component-detection
+    paths:
+      - "proxmox-package/**"
+      - ".github/workflows/test-proxmox-installer.yml"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    branches: [main, feature/proxmox-auto-npm-installer]
+    paths:
+      - "proxmox-package/**"
+      - ".github/workflows/test-proxmox-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shell-validation:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: |
+          set -euo pipefail
+          bash -n proxmox-package/install.sh
+          bash -n proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+      - name: Check installer invariants
+        run: |
+          set -euo pipefail
+          grep -q 'APP_VERSION="0.6.1"' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'allow_websocket_upgrade:true' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'onedance-proxy-sync.timer' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'sha256sum' proxmox-package/install.sh
+          ! grep -q 'DEFAULT_CTID=' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'detect_signatures_running' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'detect_signatures_stopped' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'Entrambi i componenti sono presenti: nessuna installazione o modifica eseguita' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh
+          grep -q 'UNKNOWN_CANDIDATES' proxmox-package/OneDance_Proxmox_LXC_Installer/install_proxmox.sh

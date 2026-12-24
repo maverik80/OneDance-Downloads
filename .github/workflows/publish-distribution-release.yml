@@ -73,14 +73,14 @@ jobs:
           download_private_asset "v0.6.41-build154" "OneDancePlayerSetup-0.6.41-x64.exe" "dist/OneDancePlayerSetup-0.6.41-x64.exe"
           download_private_asset "v2.1.0-beta5.1-oauth-ha-fix" "GhostOneDance-2.1.0-beta5.1.apk" "dist/GhostOneDance-2.1.0-beta5.1.apk"
 
-          echo "Verifica pacchetto Proxmox 0.5.2..."
-          test -s downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip
-          cp downloads/OneDance_Proxmox_LXC_Installer_0.5.2.zip dist/
+          echo "Verifica pacchetto Proxmox 0.6.0..."
+          test -s downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip
+          cp downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip dist/
           (cd dist && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
           echo "Verifica dimensioni finali dei tre pacchetti..."
           test "$(stat -c%s dist/OneDancePlayerSetup-0.6.41-x64.exe)" -gt 40000000
           test "$(stat -c%s dist/GhostOneDance-2.1.0-beta5.1.apk)" -gt 100000
-          test "$(stat -c%s dist/OneDance_Proxmox_LXC_Installer_0.5.2.zip)" -gt 1000000
+          test "$(stat -c%s dist/OneDance_Proxmox_LXC_Installer_0.6.1.zip)" -gt 1000000
 
       - name: Create public GitHub Release with the three downloads
         env:
@@ -89,9 +89,11 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release delete-asset "$RELEASE_TAG" "OneDance_Proxmox_LXC_Installer_0.5.2.zip" --yes || true
+          gh release delete-asset "$RELEASE_TAG" "OneDance_Proxmox_LXC_Installer_0.6.0.zip" --yes || true
             gh release upload "$RELEASE_TAG" dist/* --clobber
           else
             gh release create "$RELEASE_TAG" dist/* \
-              --title "One Dance — Pacchetti ufficiali" \
-              --notes "Pacchetti di distribuzione One Dance. Windows: 0.6.41. Android GhostOneDance: 2.1.0-beta5.1 (Android 10+). Server Proxmox: 0.5.2. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+              --title "One Dance — Pacchetto completo Windows, Android e Proxmox" \
+              --notes "Pacchetti di distribuzione One Dance. Windows: 0.6.41. Android GhostOneDance: 2.1.0-beta5.1 (Android 10+). Server Proxmox: 0.6.1. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
           fi
