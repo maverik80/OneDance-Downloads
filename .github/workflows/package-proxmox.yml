@@ -2,12 +2,13 @@ name: Build private-source Proxmox binary package
 
 on:
   push:
-    branches: [main, feature/proxmox-auto-npm-installer]
+    branches: [main, feature/proxmox-auto-npm-installer, feature/proxmox-safe-component-detection]
     paths:
       - "proxmox-package/**"
       - ".github/workflows/package-proxmox.yml"
   pull_request:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    branches: [main, feature/proxmox-auto-npm-installer]
     paths:
       - "proxmox-package/**"
       - ".github/workflows/package-proxmox.yml"
@@ -78,19 +79,19 @@ jobs:
           set -euo pipefail
           mkdir -p downloads
           cd proxmox-package
-          zip -qr ../downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip OneDance_Proxmox_LXC_Installer
+          zip -qr ../downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip OneDance_Proxmox_LXC_Installer
           cd ..
-          unzip -t downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip
-          sha256sum downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip > downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
+          unzip -t downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip
+          sha256sum downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip > downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip.sha256
 
       - name: Upload test package artifact (branch builds)
         if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: OneDance-Proxmox-0.6.0-test
+          name: OneDance-Proxmox-0.6.1-test
           path: |
-            downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip
-            downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
+            downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip
+            downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -103,11 +104,11 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip downloads/OneDance_Proxmox_LXC_Installer_0.6.0.zip.sha256
+          git add downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip.sha256
           if git diff --cached --quiet; then
             echo "Package già aggiornato."
           else
-            git commit -m "Publish One Dance Proxmox 0.6.0 binary installer"
+            git commit -m "Publish One Dance Proxmox 0.6.1 binary installer"
             git push origin HEAD:main
           fi
 
