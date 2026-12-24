@@ -15,11 +15,6 @@ trap 'rc=$?; if (( rc != 0 )); then echo "[ERRORE] riga ${BASH_LINENO[0]:-?}, co
 need(){ command -v "$1" >/dev/null 2>&1 || { echo "Comando mancante: $1"; fail; }; }
 [[ $EUID -eq 0 ]] || { echo "Eseguire dalla shell del nodo Proxmox come root."; exit 1; }
 for c in pct pveam pvesm awk grep openssl curl python3 apt-get; do need "$c"; done
-if ! command -v jq >/dev/null 2>&1; then
-  echo "Installo il piccolo componente necessario per le API NPM (jq)..."
-  apt-get update
-  apt-get install -y jq
-fi
 [[ -x "$SCRIPT_DIR/server/onedance-server" ]] || { echo "Binario server mancante nel pacchetto."; exit 1; }
 
 say(){ printf '\n\033[1;36m%s\033[0m\n' "$*"; }
@@ -53,54 +48,94 @@ read -r -p "Bridge rete [$BRIDGE_DEFAULT]: " BRIDGE; BRIDGE="${BRIDGE:-$BRIDGE_D
 TEMPLATE="$(pveam available --section system | awk '$2 ~ /^debian-12-standard_12\./{print $2}' | sort -V | tail -n1)"
 [[ -n "$TEMPLATE" ]] || { echo "Template Debian 12 non trovato. Eseguire pveam update."; exit 1; }
 
-# Cerca un NPM già presente in un qualsiasi LXC senza modificare i container esaminati.
-CURRENT_STEP="ricerca Nginx Proxy Manager esistente"
+# Rilevamento basato sull'identità tecnica, non su hostname, nome visualizzato o CTID.
+# Per i CT spenti ispeziona il filesystem montato in sola lettura logica (nessun file viene scritto).
+CURRENT_STEP="riconoscimento tecnico installazioni esistenti"
 NPM_CANDIDATES=()
-POSSIBLE_STOPPED_NPM=()
-while read -r id _; do
-  [[ "$id" =~ ^[0-9]+$ ]] || continue
-  if pct exec "$id" -- sh -lc "docker ps -a --format '{{.Image}} {{.Names}}' 2>/dev/null | grep -Eqi 'jc21/nginx-proxy-manager|nginx-proxy-manager'"; then
-    NPM_CANDIDATES+=("$id")
-  else
-    HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
-    if [[ "${HOST,,}" =~ (proxy|nginx|npm) ]]; then
-      POSSIBLE_STOPPED_NPM+=("$id")
+APP_CANDIDATES=()
+STOPPED_NPM=()
+STOPPED_APP=()
+UNKNOWN_CANDIDATES=()
+
+detect_signatures_running(){
+  local id="$1"
+  pct exec "$id" -- bash -lc '
+    set +e
+    NPM=0; APP=0
+    if command -v docker >/dev/null 2>&1; then
+      docker ps -a --format "{{.Image}}" 2>/dev/null | grep -Eqi "^jc21/nginx-proxy-manager([:@]|$)" && NPM=1
+      docker image ls --format "{{.Repository}}" 2>/dev/null | grep -Eqi "^jc21/nginx-proxy-manager$" && NPM=1
     fi
+    if grep -RIlE "jc21/nginx-proxy-manager" /opt /srv /etc 2>/dev/null | head -1 | grep -q .; then NPM=1; fi
+    if { test -x /opt/onedance/server/onedance-server && test -s /etc/onedance/server.env; } ||
+       grep -RIlE "ONEDANCE_(HOST|PORT|DB|ADMIN_KEY)|onedance-server" /etc/systemd/system /lib/systemd/system /usr/local/lib/systemd/system 2>/dev/null | head -1 | grep -q .; then APP=1; fi
+    ((NPM)) && echo NPM
+    ((APP)) && echo APP
+    ((NPM==0 && APP==0)) && echo NONE
+  ' 2>/dev/null
+}
+
+detect_signatures_stopped(){
+  local id="$1" root="/var/lib/lxc/$1/rootfs" mounted=0 result=""
+  if ! grep -Fq " $root " /proc/mounts; then
+    pct mount "$id" >/dev/null 2>&1 || { echo "UNKNOWN"; return 0; }
+    mounted=1
   fi
+  if [[ ! -d "$root" ]]; then
+    ((mounted)) && pct unmount "$id" >/dev/null 2>&1 || true
+    echo "UNKNOWN"; return 0
+  fi
+  local npm=0 app=0
+  if grep -RIlE 'jc21/nginx-proxy-manager' "$root/var/lib/docker/containers" "$root/opt" "$root/srv" 2>/dev/null | head -1 | grep -q .; then npm=1; fi
+  if [[ -x "$root/opt/onedance/server/onedance-server" && -s "$root/etc/onedance/server.env" ]] ||
+     grep -RIlE 'ONEDANCE_(HOST|PORT|DB|ADMIN_KEY)|onedance-server' "$root/etc/systemd/system" "$root/lib/systemd/system" "$root/usr/local/lib/systemd/system" 2>/dev/null | head -1 | grep -q .; then app=1; fi
+  ((mounted)) && pct unmount "$id" >/dev/null 2>&1 || true
+  ((npm)) && echo NPM
+  ((app)) && echo APP
+  ((npm==0 && app==0)) && echo NONE
+}
+
+while read -r id status _; do
+  [[ "$id" =~ ^[0-9]+$ ]] || continue
+  signatures=""
+  if [[ "$status" == "running" ]]; then
+    signatures="$(detect_signatures_running "$id" || true)"
+  else
+    signatures="$(detect_signatures_stopped "$id" || true)"
+  fi
+  if grep -qx NPM <<<"$signatures"; then
+    if [[ "$status" == "running" ]]; then NPM_CANDIDATES+=("$id"); else STOPPED_NPM+=("$id"); fi
+  fi
+  if grep -qx APP <<<"$signatures"; then
+    if [[ "$status" == "running" ]]; then APP_CANDIDATES+=("$id"); else STOPPED_APP+=("$id"); fi
+  fi
+  if grep -qx UNKNOWN <<<"$signatures"; then UNKNOWN_CANDIDATES+=("$id"); fi
 done < <(pct list | awk 'NR>1 {print $1, $2}')
-if (("${#POSSIBLE_STOPPED_NPM[@]}" > 0)); then
-  echo "Possibile container proxy non verificato: CT ${POSSIBLE_STOPPED_NPM[*]}. Verifica che sia NPM e, se è spento, avvialo prima di rieseguire: non creo duplicati."
+
+if (("${#NPM_CANDIDATES[@]}" > 1 || "${#STOPPED_NPM[@]}" > 1)); then
+  echo "Rilevate più installazioni NPM: attive [${NPM_CANDIDATES[*]:-nessuna}], spente [${STOPPED_NPM[*]:-nessuna}]. Interrompo per evitare una scelta ambigua."
   exit 1
 fi
-if (("${#NPM_CANDIDATES[@]}" > 1)); then
-  echo "Rilevati più Nginx Proxy Manager nei CT: ${NPM_CANDIDATES[*]}. Per sicurezza interrompo senza modificarli."
+if (("${#APP_CANDIDATES[@]}" > 1 || "${#STOPPED_APP[@]}" > 1)); then
+  echo "Rilevate più installazioni One Dance: attive [${APP_CANDIDATES[*]:-nessuna}], spente [${STOPPED_APP[*]:-nessuna}]. Interrompo per evitare una scelta ambigua."
+  exit 1
+fi
+if (("${#STOPPED_NPM[@]}" > 0 || "${#STOPPED_APP[@]}" > 0)); then
+  echo "Ho riconosciuto un componente installato ma spento: NPM CT [${STOPPED_NPM[*]:-nessuno}], One Dance CT [${STOPPED_APP[*]:-nessuno}]."
+  echo "Non creo duplicati e non avvio/modifico automaticamente container esistenti. Avvia il componente esistente e riesegui l'installer."
   exit 1
 fi
 NPM_EXISTING="${NPM_CANDIDATES[0]:-}"
-
-# Riconosce un'installazione One Dance precedente per evitare di creare un secondo server.
-APP_CANDIDATES=()
-POSSIBLE_STOPPED_APP=()
-while read -r id _; do
-  [[ "$id" =~ ^[0-9]+$ ]] || continue
-  if pct exec "$id" -- sh -lc 'test -x /opt/onedance/server/onedance-server && test -s /etc/onedance/server.env' >/dev/null 2>&1; then
-    APP_CANDIDATES+=("$id")
-  else
-    HOST="$(pct config "$id" 2>/dev/null | sed -n 's/^hostname: //p' | head -n1 || true)"
-    if [[ "${HOST,,}" == "onedance" ]]; then
-      POSSIBLE_STOPPED_APP+=("$id")
-    fi
-  fi
-done < <(pct list | awk 'NR>1 {print $1, $2}')
-if (("${#POSSIBLE_STOPPED_APP[@]}" > 0)); then
-  echo "Possibile container One Dance non verificato: CT ${POSSIBLE_STOPPED_APP[*]}. Verifica il container e, se è spento, avvialo prima di rieseguire: non creo duplicati."
-  exit 1
-fi
-if (("${#APP_CANDIDATES[@]}" > 1)); then
-  echo "Rilevati più server One Dance: ${APP_CANDIDATES[*]}. Interrompo per evitare una scelta ambigua."
-  exit 1
-fi
 APP_EXISTING="${APP_CANDIDATES[0]:-}"
+
+# Se entrambi i componenti esistono, l'installer non installa, aggiorna o riconfigura nulla.
+if [[ -n "$APP_EXISTING" && -n "$NPM_EXISTING" ]]; then
+  echo "One Dance già rilevato nel CT $APP_EXISTING."
+  echo "Nginx Proxy Manager già rilevato nel CT $NPM_EXISTING."
+  echo "Entrambi i componenti sono presenti: nessuna installazione o modifica eseguita."
+  exit 0
+fi
+
 if [[ -n "$APP_EXISTING" ]]; then
   CURRENT_PUBLIC="$(pct exec "$APP_EXISTING" -- sh -lc "sed -n 's/^ONEDANCE_PUBLIC_URL=//p' /etc/onedance/server.env" | head -n1)"
   if [[ -n "$CURRENT_PUBLIC" && "$CURRENT_PUBLIC" != "$PUBLIC_URL" ]]; then
@@ -285,6 +320,11 @@ fi
 read -r -p "Email amministratore NPM: " NPM_EMAIL
 read -r -s -p "Password amministratore NPM: " NPM_PASSWORD; echo
 [[ -n "$NPM_EMAIL" && -n "$NPM_PASSWORD" ]] || { echo "Credenziali NPM mancanti."; exit 1; }
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Installo jq, necessario solo ora per configurare le API NPM..."
+  apt-get update
+  apt-get install -y jq
+fi
 NPM_API="http://$NPM_IP:81/api"
 TOKEN="$(curl -fsS --connect-timeout 5 -H 'Content-Type: application/json' -d "$(jq -n --arg e "$NPM_EMAIL" --arg p "$NPM_PASSWORD" '{identity:$e,secret:$p}')" "$NPM_API/tokens" | jq -r '.token // empty')" || true
 [[ -n "$TOKEN" ]] || { echo "Autenticazione NPM non riuscita. Verifica email/password e ripeti l'installer."; exit 1; }
