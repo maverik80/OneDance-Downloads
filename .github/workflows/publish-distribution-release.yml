@@ -73,7 +73,7 @@ jobs:
           download_private_asset "v0.6.41-build154" "OneDancePlayerSetup-0.6.41-x64.exe" "dist/OneDancePlayerSetup-0.6.41-x64.exe"
           download_private_asset "v2.1.0-beta5.1-oauth-ha-fix" "GhostOneDance-2.1.0-beta5.1.apk" "dist/GhostOneDance-2.1.0-beta5.1.apk"
 
-          echo "Verifica pacchetto Proxmox 0.6.0..."
+          echo "Verifica pacchetto Proxmox 0.6.1..."
           test -s downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip
           cp downloads/OneDance_Proxmox_LXC_Installer_0.6.1.zip dist/
           (cd dist && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
@@ -81,6 +81,24 @@ jobs:
           test "$(stat -c%s dist/OneDancePlayerSetup-0.6.41-x64.exe)" -gt 40000000
           test "$(stat -c%s dist/GhostOneDance-2.1.0-beta5.1.apk)" -gt 100000
           test "$(stat -c%s dist/OneDance_Proxmox_LXC_Installer_0.6.1.zip)" -gt 1000000
+          mkdir -p dist/OneDance-Complete-Package
+          cp dist/OneDancePlayerSetup-0.6.41-x64.exe dist/OneDance-Complete-Package/
+          cp dist/GhostOneDance-2.1.0-beta5.1.apk dist/OneDance-Complete-Package/
+          cp dist/OneDance_Proxmox_LXC_Installer_0.6.1.zip dist/OneDance-Complete-Package/
+          cat > dist/OneDance-Complete-Package/LEGGIMI.txt <<'EOF'
+          ONE DANCE - PACCHETTO COMPLETO
+          
+          Windows: OneDancePlayerSetup-0.6.41-x64.exe
+          Android: GhostOneDance-2.1.0-beta5.1.apk
+          Proxmox: OneDance_Proxmox_LXC_Installer_0.6.1.zip
+          
+          I sorgenti non sono inclusi e restano privati.
+          Tutti i componenti sono distribuiti gratuitamente.
+          EOF
+          (cd dist/OneDance-Complete-Package && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
+          (cd dist/OneDance-Complete-Package && zip -qr ../OneDance-Complete-Package-2026.12.zip .)
+          test -s dist/OneDance-Complete-Package-2026.12.zip
+          sha256sum dist/OneDance-Complete-Package-2026.12.zip >> dist/SHA256SUMS.txt
 
       - name: Create public GitHub Release with the three downloads
         env:
@@ -91,9 +109,9 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release delete-asset "$RELEASE_TAG" "OneDance_Proxmox_LXC_Installer_0.5.2.zip" --yes || true
           gh release delete-asset "$RELEASE_TAG" "OneDance_Proxmox_LXC_Installer_0.6.0.zip" --yes || true
-            gh release upload "$RELEASE_TAG" dist/* --clobber
+            gh release upload "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$RELEASE_TAG" dist/* \
+            gh release create "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt \
               --title "One Dance — Pacchetto completo Windows, Android e Proxmox" \
-              --notes "Pacchetti di distribuzione One Dance. Windows: 0.6.41. Android GhostOneDance: 2.1.0-beta5.1 (Android 10+). Server Proxmox: 0.6.1. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+              --notes "Pacchetto completo One Dance: ZIP unico con installer Windows 0.6.41, APK GhostOneDance 2.1.0-beta5.1 (Android 10+) e installer Proxmox 0.6.1. Sono disponibili anche i singoli file. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
           fi
