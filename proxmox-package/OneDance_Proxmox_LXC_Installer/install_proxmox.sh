@@ -59,7 +59,7 @@ UNKNOWN_CANDIDATES=()
 
 detect_signatures_running(){
   local id="$1"
-  pct exec "$id" -- bash -lc '
+  pct exec "$id" -- sh -lc '
     set +e
     NPM=0; APP=0
     if command -v docker >/dev/null 2>&1; then
@@ -123,6 +123,11 @@ fi
 if (("${#STOPPED_NPM[@]}" > 0 || "${#STOPPED_APP[@]}" > 0)); then
   echo "Ho riconosciuto un componente installato ma spento: NPM CT [${STOPPED_NPM[*]:-nessuno}], One Dance CT [${STOPPED_APP[*]:-nessuno}]."
   echo "Non creo duplicati e non avvio/modifico automaticamente container esistenti. Avvia il componente esistente e riesegui l'installer."
+  exit 1
+fi
+if (("${#UNKNOWN_CANDIDATES[@]}" > 0)); then
+  echo "Non riesco a ispezionare in sicurezza questi container: ${UNKNOWN_CANDIDATES[*]}."
+  echo "Per evitare duplicati, interrompo senza installare nulla. Verifica manualmente questi CT e riesegui."
   exit 1
 fi
 NPM_EXISTING="${NPM_CANDIDATES[0]:-}"
