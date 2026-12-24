@@ -466,8 +466,14 @@ if ((DNS_OK==1)); then
   fi
 fi
 
-sleep 5
-PUBLIC_HEALTH="$(curl -fsS --connect-timeout 8 "https://$DOMAIN/health" 2>/dev/null || true)"
+PUBLIC_HEALTH=""
+if ((DNS_OK==1)); then
+  for _ in {1..30}; do
+    PUBLIC_HEALTH="$(curl -fsS --connect-timeout 8 "https://$DOMAIN/health" 2>/dev/null || true)"
+    [[ "$PUBLIC_HEALTH" == *'"version":"0.5.2"'* ]] && break
+    sleep 2
+  done
+fi
 if [[ "$PUBLIC_HEALTH" == *'"version":"0.5.2"'* ]]; then
   echo "HTTPS VERIFICATO: https://$DOMAIN/health risponde correttamente."
 else
