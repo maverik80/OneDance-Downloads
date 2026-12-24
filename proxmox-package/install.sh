@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 REPO="maverik80/OneDance-Downloads"
 BRANCH="main"
-VERSION="0.6.0"
+VERSION="0.6.1"
 PACKAGE="OneDance_Proxmox_LXC_Installer_${VERSION}.zip"
 BASE="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
 WORK="$(mktemp -d /tmp/onedance-proxmox.XXXXXX)"
