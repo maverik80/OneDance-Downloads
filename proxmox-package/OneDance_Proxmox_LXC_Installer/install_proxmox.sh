@@ -65,8 +65,7 @@ detect_signatures_stopped(){
     ((mounted)) && pct unmount "$id" >/dev/null 2>&1 || true
     echo "UNKNOWN"; return 0
   fi
-  local npm=0 app=0
-  unknown=0
+  local npm=0 app=0 unknown=0
   if grep -RIlE '(jc21/)?nginx-proxy-manager' "$root/var/lib/docker/containers" "$root/opt" "$root/srv" 2>/dev/null | head -1 | grep -q .; then npm=1; fi
   if [[ -x "$root/opt/onedance/server/onedance-server" && -s "$root/etc/onedance/server.env" ]]; then
     app=1
