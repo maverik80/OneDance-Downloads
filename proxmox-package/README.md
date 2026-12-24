@@ -14,15 +14,17 @@ L'installer verifica il pacchetto con SHA-256 prima di avviarlo. Il codice sorge
 
 - Rileva automaticamente i CTID disponibili. Se entrambi i container sono nuovi assegna due ID liberi consecutivi: prima One Dance, poi Nginx Proxy Manager.
 - Crea due LXC separati, entrambi con rete DHCP, oppure riutilizza Nginx Proxy Manager se ne trova già uno.
-- Riconosce un server One Dance già installato e lo riutilizza senza reinstallare o rigenerare chiavi e database.
+- Riconosce Nginx Proxy Manager e One Dance tramite firme tecniche (immagini/container Docker, configurazioni e unità di servizio), non tramite hostname o CTID; controlla anche i filesystem dei CT spenti.
+- Applica la regola installa-solo-il-mancante: se entrambi esistono termina senza modifiche; se ne manca uno installa soltanto quello; se mancano entrambi installa entrambi. Se un CT è spento, ambiguo o non ispezionabile, si ferma invece di creare duplicati.
+- Riutilizza un server One Dance già installato senza reinstallare o rigenerare chiavi e database.
 - Configura il Proxy Host tramite API ufficiale Nginx Proxy Manager, con upstream HTTP sulla porta 8765 e WebSocket abilitato.
 - Controlla periodicamente l'IP DHCP di One Dance e aggiorna l'upstream NPM quando cambia.
 - Richiede il certificato Let's Encrypt solo quando il DNS IPv4/IPv6 coincide con l'IP pubblico rilevato e verifica il risultato HTTPS senza ignorare gli errori del certificato.
 - Non elimina automaticamente i container se un passaggio fallisce; registra il comando e la riga dell'errore nel log.
 
-### Prova della versione 0.6.0 prima della pubblicazione
+### Prova della versione 0.6.1 prima della pubblicazione
 
-Il pacchetto di test viene generato da GitHub Actions sul branch di lavoro e allegato alla relativa esecuzione come **OneDance-Proxmox-0.6.0-test**. Scarica lo ZIP e il file SHA-256 dagli artefatti della build; non usare il link `latest` della release pubblica finché la prova non è stata approvata. Il branch di test non pubblica né sostituisce gli asset Windows e Android.
+Il pacchetto di test viene generato da GitHub Actions sul branch di lavoro e allegato alla relativa esecuzione come **OneDance-Proxmox-0.6.1-test**. Scarica lo ZIP e il file SHA-256 dagli artefatti della build; non usare il link `latest` della release pubblica finché la prova non è stata approvata. Il branch di test non pubblica né sostituisce gli asset Windows e Android.
 
 Per verificare il contenuto sul nodo Proxmox senza toccare i container esistenti, prima estrai il pacchetto in una cartella temporanea e controlla il checksum; l'installer mostra un riepilogo e chiede conferma prima di creare nuovi LXC.
 
@@ -43,7 +45,7 @@ La porta 81 è per il pannello amministrativo: non inoltrarla su Internet. Riser
 
 ### Informazioni
 
-- Installer Proxmox: **0.6.0**
+- Installer Proxmox: **0.6.1**
 - Server One Dance: **0.5.2**
 - Porta interna: **8765**
 - Rete LXC: DHCP
