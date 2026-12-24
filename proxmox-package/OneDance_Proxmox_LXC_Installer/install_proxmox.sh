@@ -49,7 +49,7 @@ TEMPLATE="$(pveam available --section system | awk '$2 ~ /^debian-12-standard_12
 [[ -n "$TEMPLATE" ]] || { echo "Template Debian 12 non trovato. Eseguire pveam update."; exit 1; }
 
 # Rilevamento basato sull'identità tecnica, non su hostname, nome visualizzato o CTID.
-# Per i CT spenti ispeziona il filesystem montato in sola lettura logica (nessun file viene scritto).
+# Per i CT spenti ispeziona il filesystem senza modificarne intenzionalmente i contenuti.
 CURRENT_STEP="riconoscimento tecnico installazioni esistenti"
 NPM_CANDIDATES=()
 APP_CANDIDATES=()
@@ -63,15 +63,20 @@ detect_signatures_running(){
     set +e
     NPM=0; APP=0
     if command -v docker >/dev/null 2>&1; then
-      docker ps -a --format "{{.Image}}" 2>/dev/null | grep -Eqi "^jc21/nginx-proxy-manager([:@]|$)" && NPM=1
-      docker image ls --format "{{.Repository}}" 2>/dev/null | grep -Eqi "^jc21/nginx-proxy-manager$" && NPM=1
+      docker ps -a --format "{{.Image}}" 2>/dev/null | grep -Eqi "^(jc21/)?nginx-proxy-manager([:@]|$)" && NPM=1
+      docker image ls --format "{{.Repository}}" 2>/dev/null | grep -Eqi "^(jc21/)?nginx-proxy-manager$" && NPM=1
     fi
-    if grep -RIlE "jc21/nginx-proxy-manager" /opt /srv /etc 2>/dev/null | head -1 | grep -q .; then NPM=1; fi
-    if { test -x /opt/onedance/server/onedance-server && test -s /etc/onedance/server.env; } ||
-       grep -RIlE "ONEDANCE_(HOST|PORT|DB|ADMIN_KEY)|onedance-server" /etc/systemd/system /lib/systemd/system /usr/local/lib/systemd/system 2>/dev/null | head -1 | grep -q .; then APP=1; fi
+    if grep -RIlE "(jc21/)?nginx-proxy-manager" /opt /srv /etc 2>/dev/null | head -1 | grep -q .; then NPM=1; fi
+    UNKNOWN=0
+    if test -x /opt/onedance/server/onedance-server && test -s /etc/onedance/server.env; then
+      APP=1
+    elif grep -RIlE "ONEDANCE_(HOST|PORT|DB|ADMIN_KEY)|onedance-server" /etc/systemd/system /lib/systemd/system /usr/local/lib/systemd/system 2>/dev/null | head -1 | grep -q .; then
+      UNKNOWN=1
+    fi
     ((NPM)) && echo NPM
     ((APP)) && echo APP
-    ((NPM==0 && APP==0)) && echo NONE
+    ((UNKNOWN)) && echo UNKNOWN
+    ((NPM==0 && APP==0 && UNKNOWN==0)) && echo NONE
   ' 2>/dev/null
 }
 
@@ -86,13 +91,18 @@ detect_signatures_stopped(){
     echo "UNKNOWN"; return 0
   fi
   local npm=0 app=0
-  if grep -RIlE 'jc21/nginx-proxy-manager' "$root/var/lib/docker/containers" "$root/opt" "$root/srv" 2>/dev/null | head -1 | grep -q .; then npm=1; fi
-  if [[ -x "$root/opt/onedance/server/onedance-server" && -s "$root/etc/onedance/server.env" ]] ||
-     grep -RIlE 'ONEDANCE_(HOST|PORT|DB|ADMIN_KEY)|onedance-server' "$root/etc/systemd/system" "$root/lib/systemd/system" "$root/usr/local/lib/systemd/system" 2>/dev/null | head -1 | grep -q .; then app=1; fi
+  unknown=0
+  if grep -RIlE '(jc21/)?nginx-proxy-manager' "$root/var/lib/docker/containers" "$root/opt" "$root/srv" 2>/dev/null | head -1 | grep -q .; then npm=1; fi
+  if [[ -x "$root/opt/onedance/server/onedance-server" && -s "$root/etc/onedance/server.env" ]]; then
+    app=1
+  elif grep -RIlE 'ONEDANCE_(HOST|PORT|DB|ADMIN_KEY)|onedance-server' "$root/etc/systemd/system" "$root/lib/systemd/system" "$root/usr/local/lib/systemd/system" 2>/dev/null | head -1 | grep -q .; then
+    unknown=1
+  fi
   ((mounted)) && pct unmount "$id" >/dev/null 2>&1 || true
   ((npm)) && echo NPM
   ((app)) && echo APP
-  ((npm==0 && app==0)) && echo NONE
+  ((unknown)) && echo UNKNOWN
+  ((npm==0 && app==0 && unknown==0)) && echo NONE
 }
 
 while read -r id status _; do
