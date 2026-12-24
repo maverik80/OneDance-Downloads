@@ -94,6 +94,6 @@ jobs:
             gh release upload "$RELEASE_TAG" dist/* --clobber
           else
             gh release create "$RELEASE_TAG" dist/* \
-              --title "One Dance — Pacchetti ufficiali" \
+              --title "One Dance — Pacchetto completo Windows, Android e Proxmox" \
               --notes "Pacchetti di distribuzione One Dance. Windows: 0.6.41. Android GhostOneDance: 2.1.0-beta5.1 (Android 10+). Server Proxmox: 0.6.1. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
           fi
