@@ -15,39 +15,13 @@ trap 'rc=$?; if (( rc != 0 )); then echo "[ERRORE] riga ${BASH_LINENO[0]:-?}, co
 need(){ command -v "$1" >/dev/null 2>&1 || { echo "Comando mancante: $1"; fail; }; }
 [[ $EUID -eq 0 ]] || { echo "Eseguire dalla shell del nodo Proxmox come root."; exit 1; }
 for c in pct pveam pvesm awk grep openssl curl python3 apt-get; do need "$c"; done
-[[ -x "$SCRIPT_DIR/server/onedance-server" ]] || { echo "Binario server mancante nel pacchetto."; exit 1; }
 
 say(){ printf '\n\033[1;36m%s\033[0m\n' "$*"; }
 valid_domain(){ [[ "$1" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]; }
 
 CURRENT_STEP="rilevamento infrastruttura"
 say "ONE DANCE PROXMOX INSTALLER $APP_VERSION"
-echo "Questa procedura non modifica container esistenti, salvo il Proxy Host One Dance creato/aggiornato tramite API ufficiale NPM."
-read -r -p "Dominio pubblico (es. musica.miodominio.it oppure onedance.duckdns.org): " DOMAIN
-DOMAIN="${DOMAIN,,}"
-valid_domain "$DOMAIN" || { echo "Dominio non valido."; exit 1; }
-PUBLIC_URL="https://$DOMAIN"
-
-mapfile -t ACTIVE_STORES < <(pvesm status | awk 'NR>1 && $3=="active" {print $1}')
-ROOT_STORES=(); TPL_STORES=()
-for store in "${ACTIVE_STORES[@]}"; do
-  CONTENTS="$(awk -v wanted="$store" '/^[^[:space:]]/ {inside=($2==wanted); next} inside && $1=="content" {print $2}' /etc/pve/storage.cfg)"
-  [[ ",$CONTENTS," == *",rootdir,"* ]] && ROOT_STORES+=("$store")
-  [[ ",$CONTENTS," == *",vztmpl,"* ]] && TPL_STORES+=("$store")
-done
-(("${#ROOT_STORES[@]}")) || { echo "Nessuno storage attivo abilita rootdir."; exit 1; }
-(("${#TPL_STORES[@]}")) || { echo "Nessuno storage attivo abilita vztmpl."; exit 1; }
-mapfile -t BRIDGES < <(find /sys/class/net -maxdepth 1 -type l -printf '%f\n' | grep -E '^vmbr[0-9]+$' || true)
-BRIDGE_DEFAULT="${BRIDGES[0]:-vmbr0}"
-read -r -p "Storage LXC [${ROOT_STORES[0]}]: " ROOT_STORE; ROOT_STORE="${ROOT_STORE:-${ROOT_STORES[0]}}"
-printf '%s\n' "${ROOT_STORES[@]}" | grep -Fxq "$ROOT_STORE" || { echo "Storage non valido."; exit 1; }
-read -r -p "Storage template [${TPL_STORES[0]}]: " TPL_STORE; TPL_STORE="${TPL_STORE:-${TPL_STORES[0]}}"
-printf '%s\n' "${TPL_STORES[@]}" | grep -Fxq "$TPL_STORE" || { echo "Storage template non valido."; exit 1; }
-read -r -p "Bridge rete [$BRIDGE_DEFAULT]: " BRIDGE; BRIDGE="${BRIDGE:-$BRIDGE_DEFAULT}"
-[[ -d "/sys/class/net/$BRIDGE" ]] || { echo "Bridge non trovato."; exit 1; }
-TEMPLATE="$(pveam available --section system | awk '$2 ~ /^debian-12-standard_12\./{print $2}' | sort -V | tail -n1)"
-[[ -n "$TEMPLATE" ]] || { echo "Template Debian 12 non trovato. Eseguire pveam update."; exit 1; }
-
+echo "Verifico prima i componenti già presenti: non installerò copie duplicate."
 # Rilevamento basato sull'identità tecnica, non su hostname, nome visualizzato o CTID.
 # Per i CT spenti ispeziona il filesystem senza modificarne intenzionalmente i contenuti.
 CURRENT_STEP="riconoscimento tecnico installazioni esistenti"
@@ -152,6 +126,35 @@ if [[ -n "$APP_EXISTING" && -n "$NPM_EXISTING" ]]; then
   echo "Entrambi i componenti sono presenti: nessuna installazione o modifica eseguita."
   exit 0
 fi
+if [[ -z "$APP_EXISTING" && ! -x "$SCRIPT_DIR/server/onedance-server" ]]; then
+  echo "Il componente One Dance manca, ma il pacchetto non contiene il server binario. Interrompo senza modificare i container."
+  exit 1
+fi
+
+read -r -p "Dominio pubblico (es. musica.miodominio.it oppure onedance.duckdns.org): " DOMAIN
+DOMAIN="${DOMAIN,,}"
+valid_domain "$DOMAIN" || { echo "Dominio non valido."; exit 1; }
+PUBLIC_URL="https://$DOMAIN"
+
+mapfile -t ACTIVE_STORES < <(pvesm status | awk 'NR>1 && $3=="active" {print $1}')
+ROOT_STORES=(); TPL_STORES=()
+for store in "${ACTIVE_STORES[@]}"; do
+  CONTENTS="$(awk -v wanted="$store" '/^[^[:space:]]/ {inside=($2==wanted); next} inside && $1=="content" {print $2}' /etc/pve/storage.cfg)"
+  [[ ",$CONTENTS," == *",rootdir,"* ]] && ROOT_STORES+=("$store")
+  [[ ",$CONTENTS," == *",vztmpl,"* ]] && TPL_STORES+=("$store")
+done
+(("${#ROOT_STORES[@]}")) || { echo "Nessuno storage attivo abilita rootdir."; exit 1; }
+(("${#TPL_STORES[@]}")) || { echo "Nessuno storage attivo abilita vztmpl."; exit 1; }
+mapfile -t BRIDGES < <(find /sys/class/net -maxdepth 1 -type l -printf '%f\n' | grep -E '^vmbr[0-9]+$' || true)
+BRIDGE_DEFAULT="${BRIDGES[0]:-vmbr0}"
+read -r -p "Storage LXC [${ROOT_STORES[0]}]: " ROOT_STORE; ROOT_STORE="${ROOT_STORE:-${ROOT_STORES[0]}}"
+printf '%s\n' "${ROOT_STORES[@]}" | grep -Fxq "$ROOT_STORE" || { echo "Storage non valido."; exit 1; }
+read -r -p "Storage template [${TPL_STORES[0]}]: " TPL_STORE; TPL_STORE="${TPL_STORE:-${TPL_STORES[0]}}"
+printf '%s\n' "${TPL_STORES[@]}" | grep -Fxq "$TPL_STORE" || { echo "Storage template non valido."; exit 1; }
+read -r -p "Bridge rete [$BRIDGE_DEFAULT]: " BRIDGE; BRIDGE="${BRIDGE:-$BRIDGE_DEFAULT}"
+[[ -d "/sys/class/net/$BRIDGE" ]] || { echo "Bridge non trovato."; exit 1; }
+TEMPLATE="$(pveam available --section system | awk '$2 ~ /^debian-12-standard_12\./{print $2}' | sort -V | tail -n1)"
+[[ -n "$TEMPLATE" ]] || { echo "Template Debian 12 non trovato. Eseguire pveam update."; exit 1; }
 
 if [[ -n "$APP_EXISTING" ]]; then
   CURRENT_PUBLIC="$(pct exec "$APP_EXISTING" -- sh -lc "sed -n 's/^ONEDANCE_PUBLIC_URL=//p' /etc/onedance/server.env" | head -n1)"
