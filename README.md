@@ -5,7 +5,7 @@
 Apri il [Centro Download](https://maverik80.github.io/OneDance-Downloads/). Non serve un account GitHub per visitare il sito o scaricare i pacchetti pubblici.
 
 Versioni correnti:
-- **Windows:** One Dance Player **0.6.42** — Windows 10/11 a 64 bit.
+- **Windows:** One Dance Player **0.6.43** — Windows 10/11 a 64 bit.
 - **Android:** **GhostOneDance 2.1.0 beta5.1** — Android 10 o successivo.
 - **Proxmox:** One Dance Proxmox LXC Installer **0.6.6**.
 
