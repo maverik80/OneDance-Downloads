@@ -1,8 +1,8 @@
 # Guida ufficiale — Installare One Dance Server su Proxmox
 
-**Installer:** 0.6.5  
-**Pacchetto:** `OneDance_Proxmox_LXC_Installer_0.6.5.zip`  
-**Release:** [Pacchetti ufficiali del 24 dicembre 2026](https://github.com/maverik80/OneDance-Downloads/releases/tag/distribution-2026.12.24)
+**Installer:** 0.6.6  
+**Pacchetto:** `OneDance_Proxmox_LXC_Installer_0.6.6.zip`  
+**Release:** [Pacchetti ufficiali del 24 dicembre 2026](https://github.com/maverik80/OneDance-Downloads/releases/tag/distribution-2026.12.25)
 
 Questa guida è scritta per chi non conosce Linux o Proxmox. Segui i passaggi nell'ordine indicato e incolla il comando completo, senza modificarlo.
 
@@ -35,8 +35,8 @@ Copia tutto il blocco qui sotto, dalla prima all'ultima riga, e incollalo nella 
 bash <<'INSTALL'
 set -Eeuo pipefail
 
-URL="https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.24/OneDance_Proxmox_LXC_Installer_0.6.5.zip"
-WORK="/root/onedance-install-0.6.5"
+URL="https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.25/OneDance_Proxmox_LXC_Installer_0.6.6.zip"
+WORK="/root/onedance-install-0.6.6"
 
 echo "=========================================="
 echo "       INSTALLAZIONE SERVER ONEDANCE"
@@ -50,6 +50,9 @@ cd "$WORK"
 
 echo "[1/3] Download installer..."
 curl -fL "$URL" -o installer.zip
+
+# Verifica che il pacchetto ZIP sia integro:
+unzip -t installer.zip
 
 echo "[2/3] Estrazione pacchetto..."
 rm -rf extracted
@@ -119,7 +122,7 @@ bash "$SCRIPT" </dev/tty
 
 ### Il download restituisce 404
 
-Verifica di aver copiato il comando completo senza modificarne l'indirizzo. La guida si riferisce alla release e al pacchetto 0.6.5 indicati in alto.
+Verifica di aver copiato il comando completo senza modificarne l'indirizzo. La guida si riferisce alla release e al pacchetto 0.6.6 indicati in alto.
 
 ### L'installer segnala che un CTID è occupato o che esiste già un componente
 
@@ -133,12 +136,16 @@ Non reinstallare One Dance e non creare un secondo Nginx Proxy Manager. Prima co
 
 Non ripetere più volte l'installazione e non cancellare container o cartelle. Copia il testo dell'errore e chiedi assistenza.
 
-## 7. Come chiedere assistenza senza aprire segnalazioni inutili
+## 7. Dopo l'installazione: verifica
+
+Conserva i CTID e gli indirizzi IP mostrati nel riepilogo finale. Per verificare il servizio usa i comandi della sezione 5, sostituendo il segnaposto con il CTID reale. Se il servizio risulta attivo ma il dominio non si apre, il problema può riguardare DNS, inoltro porte o proxy: non reinstallare il server.
+
+## 8. Come chiedere assistenza senza aprire segnalazioni inutili
 
 Prima di aprire una segnalazione su GitHub:
 
 1. Controlla di aver seguito questa guida dall'inizio alla fine.
-2. Verifica che il pacchetto sia la versione 0.6.5.
+2. Verifica che il pacchetto sia la versione 0.6.6.
 3. Riporta il modello/versione di Proxmox VE.
 4. Incolla il comando eseguito e il messaggio d'errore completo.
 5. Indica il passaggio esatto in cui si è fermata la procedura.
