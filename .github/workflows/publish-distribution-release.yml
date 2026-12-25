@@ -16,14 +16,16 @@ jobs:
     steps:
       - name: Checkout public download center
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Collect and verify all three installers
+      - name: Collect and verify current installers
         env:
           PRIVATE_REPO_TOKEN: ${{ secrets.WINDOWS_ARTIFACT_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${PRIVATE_REPO_TOKEN:-}" ]; then
-            echo "::error::Configura prima WINDOWS_ARTIFACT_TOKEN seguendo WINDOWS_PUBLISH_SETUP.md."
+            echo "::error::Manca WINDOWS_ARTIFACT_TOKEN. Segui WINDOWS_PUBLISH_SETUP.md."
             exit 1
           fi
           mkdir -p dist
@@ -44,82 +46,74 @@ jobs:
             rm -f "$body"
           }
 
-          echo "Verifica accesso al repository privato..."
-          repo_json="$(api_get "$API" "Lettura repository privato non riuscita")"
-          echo "Repository raggiunto: $(printf '%s' "$repo_json" | jq -r '.full_name // "nome non disponibile"')"
-
           download_private_asset() {
-            local tag="$1"
-            local asset_name="$2"
-            local destination="$3"
+            local tag="$1" asset_name="$2" destination="$3"
             local release_json asset_id size
-            echo "Ricerca release privata: $tag"
             release_json="$(api_get "$API/releases/tags/$tag" "Lettura release $tag non riuscita")"
             asset_id="$(printf '%s' "$release_json" | jq -r --arg name "$asset_name" '.assets[] | select(.name==$name) | .id' | head -n1)"
             if [ -z "$asset_id" ] || [ "$asset_id" = "null" ]; then
               echo "::error::Asset $asset_name non trovato nella release privata $tag."
-              printf '%s' "$release_json" | jq -r '.assets[]?.name'
               exit 1
             fi
-            echo "Download asset: $asset_name (ID $asset_id)"
             curl --fail --location --retry 3 --silent --show-error \
               "${AUTH[@]}" -H "Accept: application/octet-stream" \
               "$API/releases/assets/$asset_id" -o "$destination"
             size="$(stat -c%s "$destination")"
-            echo "File scaricato: $asset_name ($size byte)"
+            echo "Scaricato $asset_name ($size byte)"
             test "$size" -gt 100000
           }
 
           download_private_asset "v0.6.42-build155" "OneDancePlayerSetup-0.6.42-x64.exe" "dist/OneDancePlayerSetup-0.6.42-x64.exe"
           download_private_asset "v2.1.0-beta5.1-oauth-ha-fix" "GhostOneDance-2.1.0-beta5.1.apk" "dist/GhostOneDance-2.1.0-beta5.1.apk"
 
-          echo "Verifica pacchetto Proxmox 0.6.6..."
-          curl --fail --location --retry 3 --silent --show-error \\
-            "https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.25/OneDance_Proxmox_LXC_Installer_0.6.6.zip" \\
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.25/OneDance_Proxmox_LXC_Installer_0.6.6.zip" \
             -o dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip
           test -s dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip
+
           (cd dist && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
-          echo "Verifica dimensioni finali dei tre pacchetti..."
           test "$(stat -c%s dist/OneDancePlayerSetup-0.6.42-x64.exe)" -gt 40000000
           test "$(stat -c%s dist/GhostOneDance-2.1.0-beta5.1.apk)" -gt 100000
           test "$(stat -c%s dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip)" -gt 1000000
+
           mkdir -p dist/OneDance-Complete-Package
           cp dist/OneDancePlayerSetup-0.6.42-x64.exe dist/OneDance-Complete-Package/
           cp dist/GhostOneDance-2.1.0-beta5.1.apk dist/OneDance-Complete-Package/
           cp dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip dist/OneDance-Complete-Package/
           cat > dist/OneDance-Complete-Package/LEGGIMI.txt <<'EOF'
           ONE DANCE - PACCHETTO COMPLETO
-          
+
           Windows: OneDancePlayerSetup-0.6.42-x64.exe
           Android: GhostOneDance-2.1.0-beta5.1.apk
           Proxmox: OneDance_Proxmox_LXC_Installer_0.6.6.zip
-          
+
           I sorgenti non sono inclusi e restano privati.
           Tutti i componenti sono distribuiti gratuitamente.
           EOF
           (cd dist/OneDance-Complete-Package && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
           (cd dist/OneDance-Complete-Package && zip -qr ../OneDance-Complete-Package-2026.12.25.zip .)
-          test -s dist/OneDance-Complete-Package-2026.12.25.zip
           sha256sum dist/OneDance-Complete-Package-2026.12.25.zip >> dist/SHA256SUMS.txt
 
-      - name: Create public GitHub Release with the three downloads
+      - name: Publish current release and remove obsolete distribution releases
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: distribution-2026.12.25
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release delete-asset "$RELEASE_TAG" "OneDance_Proxmox_LXC_Installer_0.5.2.zip" --yes || true
-          gh release delete-asset "$RELEASE_TAG" "OneDance_Proxmox_LXC_Installer_0.6.0.zip" --yes || true
             gh release upload "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "One Dance — Pacchetti ufficiali aggiornati" \
+              --notes "Versioni correnti: Windows 0.6.42; Android GhostOneDance 2.1.0 beta5.1 (Android 10+); Proxmox LXC Installer 0.6.6. Download singoli e pacchetto completo. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+          else
+            gh release create "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt \
+              --title "One Dance — Pacchetti ufficiali aggiornati" \
+              --notes "Versioni correnti: Windows 0.6.42; Android GhostOneDance 2.1.0 beta5.1 (Android 10+); Proxmox LXC Installer 0.6.6. Download singoli e pacchetto completo. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+          fi
+
           for old_tag in distribution-2026.12.24 distribution-2026.12.23; do
             if gh release view "$old_tag" >/dev/null 2>&1; then
               gh release delete "$old_tag" --yes
             fi
             git push origin --delete "$old_tag" 2>/dev/null || true
           done
-          else
-            gh release create "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt \
-              --title "One Dance — Pacchetto completo Windows, Android e Proxmox" \
-              --notes "Pacchetto completo One Dance: ZIP unico con installer Windows 0.6.42, APK GhostOneDance 2.1.0-beta5.1 (Android 10+) e installer Proxmox 0.6.6. Sono disponibili anche i singoli file. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
-          fi
