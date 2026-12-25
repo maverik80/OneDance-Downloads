@@ -63,7 +63,7 @@ jobs:
             test "$size" -gt 100000
           }
 
-          download_private_asset "v0.6.42-build155" "OneDancePlayerSetup-0.6.42-x64.exe" "dist/OneDancePlayerSetup-0.6.42-x64.exe"
+          download_private_asset "v0.6.43-build156" "OneDancePlayerSetup-0.6.43-x64.exe" "dist/OneDancePlayerSetup-0.6.43-x64.exe"
           download_private_asset "v2.1.0-beta5.1-oauth-ha-fix" "GhostOneDance-2.1.0-beta5.1.apk" "dist/GhostOneDance-2.1.0-beta5.1.apk"
 
           curl --fail --location --retry 3 --silent --show-error \
@@ -72,18 +72,18 @@ jobs:
           test -s dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip
 
           (cd dist && sha256sum *.exe *.apk *.zip > SHA256SUMS.txt)
-          test "$(stat -c%s dist/OneDancePlayerSetup-0.6.42-x64.exe)" -gt 40000000
+          test "$(stat -c%s dist/OneDancePlayerSetup-0.6.43-x64.exe)" -gt 40000000
           test "$(stat -c%s dist/GhostOneDance-2.1.0-beta5.1.apk)" -gt 100000
           test "$(stat -c%s dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip)" -gt 1000000
 
           mkdir -p dist/OneDance-Complete-Package
-          cp dist/OneDancePlayerSetup-0.6.42-x64.exe dist/OneDance-Complete-Package/
+          cp dist/OneDancePlayerSetup-0.6.43-x64.exe dist/OneDance-Complete-Package/
           cp dist/GhostOneDance-2.1.0-beta5.1.apk dist/OneDance-Complete-Package/
           cp dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip dist/OneDance-Complete-Package/
           cat > dist/OneDance-Complete-Package/LEGGIMI.txt <<'EOF'
           ONE DANCE - PACCHETTO COMPLETO
 
-          Windows: OneDancePlayerSetup-0.6.42-x64.exe
+          Windows: OneDancePlayerSetup-0.6.43-x64.exe
           Android: GhostOneDance-2.1.0-beta5.1.apk
           Proxmox: OneDance_Proxmox_LXC_Installer_0.6.6.zip
 
@@ -104,11 +104,11 @@ jobs:
             gh release upload "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt --clobber
             gh release edit "$RELEASE_TAG" \
               --title "One Dance — Pacchetti ufficiali aggiornati" \
-              --notes "Versioni correnti: Windows 0.6.42; Android GhostOneDance 2.1.0 beta5.1 (Android 10+); Proxmox LXC Installer 0.6.6. Download singoli e pacchetto completo. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+              --notes "Versioni correnti: Windows 0.6.43; Android GhostOneDance 2.1.0 beta5.1 (Android 10+); Proxmox LXC Installer 0.6.6. Download singoli e pacchetto completo. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
           else
             gh release create "$RELEASE_TAG" dist/*.exe dist/*.apk dist/*.zip dist/SHA256SUMS.txt \
               --title "One Dance — Pacchetti ufficiali aggiornati" \
-              --notes "Versioni correnti: Windows 0.6.42; Android GhostOneDance 2.1.0 beta5.1 (Android 10+); Proxmox LXC Installer 0.6.6. Download singoli e pacchetto completo. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
+              --notes "Versioni correnti: Windows 0.6.43; Android GhostOneDance 2.1.0 beta5.1 (Android 10+); Proxmox LXC Installer 0.6.6. Download singoli e pacchetto completo. Codice sorgente non incluso. Verificare SHA256SUMS.txt."
           fi
 
           for old_tag in distribution-2026.12.24 distribution-2026.12.23; do
