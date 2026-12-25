@@ -2,7 +2,7 @@
 
 **Installer:** 0.6.6  
 **Pacchetto:** `OneDance_Proxmox_LXC_Installer_0.6.6.zip`  
-**Release:** [Pacchetti ufficiali del 24 dicembre 2026](https://github.com/maverik80/OneDance-Downloads/releases/tag/distribution-2026.12.25)
+**Release:** [Pacchetti ufficiali del 25 dicembre 2026](https://github.com/maverik80/OneDance-Downloads/releases/tag/distribution-2026.12.25)
 
 Questa guida è scritta per chi non conosce Linux o Proxmox. Segui i passaggi nell'ordine indicato e incolla il comando completo, senza modificarlo.
 
