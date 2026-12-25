@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -117,3 +118,26 @@ jobs:
             fi
             git push origin --delete "$old_tag" 2>/dev/null || true
           done
+
+          # Rimuove l'installer Windows precedente rimasto nella release corrente.
+          if gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fxq 'OneDancePlayerSetup-0.6.42-x64.exe'; then
+            gh release delete-asset "$RELEASE_TAG" "OneDancePlayerSetup-0.6.42-x64.exe" --yes
+          fi
+
+      - name: Delete all historical Actions runs
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "Mantengo solo questa esecuzione di pulizia: $GITHUB_RUN_ID"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '.workflow_runs[].id' |
+            while read -r run_id; do
+              [ -n "$run_id" ] || continue
+              if [ "$run_id" != "$GITHUB_RUN_ID" ]; then
+                echo "Elimino esecuzione Actions obsoleta $run_id"
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" || {
+                  echo "::warning::Non è stato possibile eliminare la run $run_id"
+                }
+              fi
+            done
