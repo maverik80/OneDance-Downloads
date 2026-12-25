@@ -1,29 +1,41 @@
-# One Dance — Centro Download
+# One Dance — Centro download ufficiale
 
-## 🚀 APRI IL CENTRO DOWNLOAD
+## Scarica One Dance
 
-**[👉 CLICCA QUI PER APRIRE IL SITO E SCARICARE I PROGRAMMI](https://maverik80.github.io/OneDance-Downloads/)**
+Apri il [Centro Download](https://maverik80.github.io/OneDance-Downloads/). Non serve un account GitHub per visitare il sito o scaricare i pacchetti pubblici.
 
-Non serve un account GitHub per visitare il sito.
+Versioni correnti:
+- **Windows:** One Dance Player **0.6.42** — Windows 10/11 a 64 bit.
+- **Android:** **GhostOneDance 2.1.0 beta5.1** — Android 10 o successivo.
+- **Proxmox:** One Dance Proxmox LXC Installer **0.6.6**.
 
----
+I sorgenti applicativi restano privati. Qui vengono pubblicati soltanto i pacchetti installabili verificati.
 
-## Installazione One Dance Server su Proxmox
+## Quale download scegliere?
 
-Per installare il server su Proxmox VE usa esclusivamente il pacchetto ufficiale **OneDance Proxmox LXC Installer 0.6.5**.
+- Se vuoi ascoltare One Dance su un PC Windows, scegli **Windows** e scarica il file EXE.
+- Se vuoi ascoltare One Dance su uno smartphone o tablet Android, scegli **Android** e scarica il file APK.
+- Se vuoi installare il server One Dance sul tuo host Proxmox, scegli **Proxmox** e scarica il file ZIP.
 
-**[Leggi la guida completa passo dopo passo](GUIDA-INSTALLAZIONE-PROXMOX.md)**
+Non scaricare i tre pacchetti se ti serve un solo componente. Il pacchetto completo è destinato a chi deve installare tutti e tre.
 
-La guida è pensata anche per chi non conosce Linux: indica esattamente dove aprire la Shell del nodo Proxmox, quale comando copiare e come evitare gli errori più comuni. È importante usare il comando completo perché collega correttamente l'installer al terminale interattivo.
+## Installazione Proxmox — guida per principianti
 
-[Scarica direttamente l'installer Proxmox 0.6.5](https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.24/OneDance_Proxmox_LXC_Installer_0.6.5.zip)
+1. Apri Proxmox dal browser.
+2. Seleziona il **nodo fisico** nella colonna a sinistra.
+3. Apri **Shell** sul nodo (non la Console di un container e non la Shell di Home Assistant).
+4. Accedi come **root**.
+5. Copia e incolla il comando completo riportato nella [guida passo per passo](GUIDA-INSTALLAZIONE-PROXMOX.md).
+6. Lascia terminare l'installer e segui le domande sullo schermo.
 
----
+La guida contiene il comando completo, spiega dove incollarlo, cosa aspettarsi e come comportarsi in caso di errore. Non modificare il comando e non cancellare container esistenti.
 
-Da questa pagina puoi trovare le versioni ufficiali di:
+## Sicurezza e aggiornamenti
 
-- **One Dance Player** — Windows 10 e 11
-- **GhostOneDance** — Android
-- **One Dance Server** — Proxmox VE
+- Usa soltanto i link di questo Centro Download.
+- Controlla che il nome del file corrisponda al componente scelto.
+- Per Proxmox, la guida contiene il link diretto alla versione 0.6.6 e il comando di verifica del servizio.
+- Non condividere password, token Home Assistant o chiavi private.
+- Non usare vecchi ZIP o comandi trovati in discussioni precedenti.
 
-I download vengono attivati solo dopo il collaudo dei pacchetti. Il codice sorgente e le configurazioni private non sono pubblicati qui.
+**Download gratuiti. Codice sorgente privato.**
