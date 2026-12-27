@@ -2,6 +2,8 @@
 
 ## Scarica One Dance
 
+**Ultimo aggiornamento download:** 28 dicembre 2026 — release `distribution-2026.12.28`.
+
 Apri il [Centro Download](https://maverik80.github.io/OneDance-Downloads/). Non serve un account GitHub per visitare il sito o scaricare i pacchetti pubblici.
 
 Versioni correnti:
