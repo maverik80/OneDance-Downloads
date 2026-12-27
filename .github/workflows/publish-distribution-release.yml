@@ -1,4 +1,5 @@
 name: Publish One Dance distribution release
+# Sync aggiornato dopo la conclusione della build privata Windows 0.6.52-build164.
 
 on:
   workflow_dispatch:
