@@ -28,12 +28,12 @@ jobs:
             exit 1
           fi
           API="https://api.github.com/repos/maverik80/onedance-windows-player"
-          RELEASE_TAG="v0.6.41-build154"
+          RELEASE_TAG="v0.6.52-build164"
           RELEASE_JSON="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $PRIVATE_REPO_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "$API/releases/tags/$RELEASE_TAG")"
-          ASSET_ID="$(printf '%s' "$RELEASE_JSON" | jq -r '.assets[] | select(.name=="OneDancePlayerSetup-0.6.41-x64.exe") | .id' | head -n1)"
+          ASSET_ID="$(printf '%s' "$RELEASE_JSON" | jq -r '.assets[] | select(.name=="OneDancePlayerSetup-0.6.52-x64.exe") | .id' | head -n1)"
           if [ -z "$ASSET_ID" ] || [ "$ASSET_ID" = "null" ]; then
             echo "::error::Installer non presente nella release privata $RELEASE_TAG. Esegui prima la build nel repository privato."
             exit 1
@@ -43,19 +43,19 @@ jobs:
             -H "Authorization: Bearer $PRIVATE_REPO_TOKEN" \
             -H "Accept: application/octet-stream" \
             "$API/releases/assets/$ASSET_ID" \
-            -o downloads/OneDancePlayerSetup-0.6.41-x64.exe
-          test "$(stat -c%s downloads/OneDancePlayerSetup-0.6.41-x64.exe)" -gt 40000000
-          sha256sum downloads/OneDancePlayerSetup-0.6.41-x64.exe > downloads/OneDancePlayerSetup-0.6.41-x64.exe.sha256
+            -o downloads/OneDancePlayerSetup-0.6.52-x64.exe
+          test "$(stat -c%s downloads/OneDancePlayerSetup-0.6.52-x64.exe)" -gt 40000000
+          sha256sum downloads/OneDancePlayerSetup-0.6.52-x64.exe > downloads/OneDancePlayerSetup-0.6.52-x64.exe.sha256
 
       - name: Publish to public download center
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads/OneDancePlayerSetup-0.6.41-x64.exe downloads/OneDancePlayerSetup-0.6.41-x64.exe.sha256
+          git add downloads/OneDancePlayerSetup-0.6.52-x64.exe downloads/OneDancePlayerSetup-0.6.52-x64.exe.sha256
           if git diff --cached --quiet; then
             echo "Installer pubblico già aggiornato."
           else
-            git commit -m "Publish One Dance Player Windows 0.6.41 installer"
+            git commit -m "Publish One Dance Player Windows 0.6.52 installer"
             git push origin HEAD:main
           fi
