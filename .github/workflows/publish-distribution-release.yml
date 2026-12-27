@@ -69,12 +69,12 @@ jobs:
           # Mantieni l'APK beta5.1 già pubblicato e verificato nel centro download.
           # La beta5.5 build44 è una pre-release privata di test e non va distribuita come stabile.
           curl --fail --location --retry 3 --silent --show-error \
-            "https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.28/GhostOneDance-2.1.0-beta5.1.apk" \
+            "https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.25/GhostOneDance-2.1.0-beta5.1.apk" \
             -o dist/GhostOneDance-2.1.0-beta5.1.apk
           test -s dist/GhostOneDance-2.1.0-beta5.1.apk
 
           curl --fail --location --retry 3 --silent --show-error \
-            "https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.28/OneDance_Proxmox_LXC_Installer_0.6.6.zip" \
+            "https://github.com/maverik80/OneDance-Downloads/releases/download/distribution-2026.12.25/OneDance_Proxmox_LXC_Installer_0.6.6.zip" \
             -o dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip
           test -s dist/OneDance_Proxmox_LXC_Installer_0.6.6.zip
 
