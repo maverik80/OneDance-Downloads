@@ -11,9 +11,9 @@ Versioni correnti:
 - **Android:** **GhostOneDance 2.1.0 beta5.1** — Android 10 o successivo.
 - **Proxmox:** One Dance Proxmox LXC Installer **0.6.6**.
 
-I sorgenti applicativi restano privati.
+I sorgenti applicativi restano privati. Qui vengono pubblicati soltanto i pacchetti installabili verificati.
+
 Nota: GhostOneDance beta5.5 build44 è una pre-release privata di collaudo e non è inclusa nei download pubblici. La versione Android pubblica resta beta5.1.
- Qui vengono pubblicati soltanto i pacchetti installabili verificati.
 
 ## Quale download scegliere?
 
